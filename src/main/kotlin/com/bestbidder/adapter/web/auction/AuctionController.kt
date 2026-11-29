@@ -17,6 +17,7 @@ import com.bestbidder.usecase.auction.GetAuctionUseCase
 import com.bestbidder.usecase.auction.ManageFavoriteAuctionUseCase
 import com.bestbidder.usecase.auction.RegisterAuctionViewUseCase
 import com.bestbidder.usecase.port.CardRepository
+import com.bestbidder.usecase.user.GetUserUseCase
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -36,6 +37,7 @@ import java.util.UUID
  */
 @RestController
 @RequestMapping("/api/auction")
+@Suppress("LongParameterList")
 class AuctionController(
     private val createAuctionUseCase: CreateAuctionUseCase,
     private val getAuctionUseCase: GetAuctionUseCase,
@@ -43,6 +45,7 @@ class AuctionController(
     private val manageFavoriteAuctionUseCase: ManageFavoriteAuctionUseCase,
     private val registerAuctionViewUseCase: RegisterAuctionViewUseCase,
     private val editAuctionUseCase: EditAuctionUseCase,
+    private val getUserUseCase: GetUserUseCase,
 ) {
     /**
      * Registra una nueva subasta asociada a una carta previamente guardada.
@@ -116,12 +119,15 @@ class AuctionController(
 
     /**
      * Recupera el listado de subastas en curso, ordenado según el criterio indicado.
+     * Con `POPULARITY` van primero las categorías preferidas del usuario y al final las demás.
      */
     @GetMapping("/all")
     fun getAll(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
         @RequestParam(defaultValue = "POPULARITY") sort: AuctionSort,
     ): ResponseEntity<List<AuctionListItemResponse>> {
-        val auctions = getAuctionUseCase.getAll(sort).map { AuctionListItemResponse.fromDomain(it) }
+        val preferences = getUserUseCase.getById(principal.id).preferences
+        val auctions = getAuctionUseCase.getAll(sort, preferences).map { AuctionListItemResponse.fromDomain(it) }
         return ResponseEntity.ok(auctions)
     }
 
@@ -137,7 +143,7 @@ class AuctionController(
     }
 
     /**
-     * Recupera el listado de mis subastas.
+     * Recupera el listado de subasta del usuario pasado como parámetro.
      */
     @GetMapping("/user/{id}")
     fun getMyAuctions(

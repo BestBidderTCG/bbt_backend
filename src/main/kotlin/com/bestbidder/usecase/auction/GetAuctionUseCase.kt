@@ -4,6 +4,7 @@ import com.bestbidder.domain.auction.Auction
 import com.bestbidder.domain.auction.AuctionDetail
 import com.bestbidder.domain.auction.AuctionListItem
 import com.bestbidder.domain.auction.AuctionSummary
+import com.bestbidder.domain.user.CategoryPreferences
 import com.bestbidder.usecase.port.AuctionRepository
 import org.springframework.stereotype.Service
 import java.util.UUID
@@ -23,8 +24,11 @@ class GetAuctionUseCase(
         return auctionRepository.getDetailById(id, viewerId)
     }
 
-    fun getAll(sort: AuctionSort = AuctionSort.POPULARITY): List<AuctionListItem> {
-        return auctionRepository.getAllSummaries(sort)
+    fun getAll(
+        sort: AuctionSort = AuctionSort.POPULARITY,
+        preferences: CategoryPreferences = CategoryPreferences(),
+    ): List<AuctionListItem> {
+        return auctionRepository.getAllSummaries(sort, preferences.preferredCategories())
     }
 
     fun getUserAuctions(id: UUID): List<AuctionSummary> {

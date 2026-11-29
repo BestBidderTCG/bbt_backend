@@ -368,6 +368,10 @@ components:
           enum: [UPCOMING, IN_PROGRESS]
           description: Estado de la subasta (en el listado solo aparecen pendientes de empezar o en curso).
           example: "IN_PROGRESS"
+        boosted:
+          type: boolean
+          description: Indica si la subasta está potenciada (`POST /api/auction/{id}/boost`).
+          example: false
 
     NotificationMode:
       type: string
@@ -1441,7 +1445,10 @@ paths:
             - PRICE_ASC / PRICE_DESC: puja actual de menor a mayor / de mayor a menor
             - NAME_ASC / NAME_DESC: nombre de la carta de A a Z / de Z a A
             - NUMBER_ASC / NUMBER_DESC: número de carta ascendente / descendente (las cartas sin número van siempre al final)
-            - POPULARITY: las más vistas primero (valor por defecto)
+            - POPULARITY: las más vistas primero (valor por defecto). Requiere autenticación: primero van las
+              subastas de las categorías que el usuario tiene como preferidas (`/api/users/me/preferences`),
+              ordenadas por vistas, y al final todas las demás, también por vistas. Si el usuario no tiene
+              ninguna preferencia marcada, se ordena solo por vistas.
           schema:
             type: string
             enum: [ENDING_SOON, ENDING_LATE, RECENT_FIRST, OLDEST_FIRST, PRICE_ASC, PRICE_DESC, NAME_ASC, NAME_DESC, NUMBER_ASC, NUMBER_DESC, POPULARITY]
@@ -1555,17 +1562,19 @@ paths:
             format: uuid
       responses:
         '201':
-          description: Subasta potenciada. Devuelve la transacción (`balanceAfter` es el saldo restante).
+          description: |
+            Subasta potenciada. Devuelve la transacción de wallet (no la subasta); `balanceAfter` es el saldo
+            restante. A partir de ahora la subasta sale con `boosted: true` en los listados.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/WalletTransactionResponse'
               example:
-                id: "3f2b8c1e-0000-0000-0000-000000000000"
-                type: AUCTION_BOOST
+                id: "3f2b8c1e-5a4d-4e0b-9c1a-7d6e5f4a3b2c"
+                type: "AUCTION_BOOST"
                 amount: 3.0
                 balanceAfter: 47.0
-                description: "Potenciar subasta de Charizard"
+                description: "Potenciar subasta de Charizard ex"
                 createdAt: "2026-11-29T20:00:00"
         '400':
           description: La subasta no existe, no es tuya, ya terminó o ya estaba potenciada.

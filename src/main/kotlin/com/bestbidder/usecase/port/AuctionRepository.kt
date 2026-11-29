@@ -31,7 +31,10 @@ interface AuctionRepository {
     /**
      * Obtiene todas las subastas registradas.
      */
-    fun getAllSummaries(sort: AuctionSort): List<AuctionListItem>
+    fun getAllSummaries(
+        sort: AuctionSort,
+        preferredCategories: List<String> = emptyList(),
+    ): List<AuctionListItem>
 
     /**
      * Obtiene las subastas creadas por el usuario logueado.

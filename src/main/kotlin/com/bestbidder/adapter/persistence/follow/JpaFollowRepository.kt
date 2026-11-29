@@ -127,7 +127,7 @@ interface JpaFollowRepository : JpaRepository<FollowEntity, UUID> {
         """
         SELECT new com.bestbidder.adapter.persistence.auction.AuctionListItemRow(
             a.id, c.name, c.image, COALESCE(MAX(b.amount), a.minPrize),
-            a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num, a.viewCount
+            a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num, a.viewCount, a.boosted
         )
         FROM AuctionEntity a
         JOIN a.card c
@@ -139,7 +139,8 @@ interface JpaFollowRepository : JpaRepository<FollowEntity, UUID> {
               SELECT 1 FROM FollowEntity f
               WHERE f.follower.id = :userId AND f.followee = u
           )
-        GROUP BY a.id, c.name, c.image, a.minPrize, a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num
+        GROUP BY a.id, c.name, c.image, a.minPrize, a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num,
+                 a.viewCount, a.boosted
         ORDER BY a.endsAt ASC
         """,
     )

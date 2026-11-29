@@ -13,6 +13,8 @@ import com.bestbidder.domain.auction.FavoriteAuctionItem
 import com.bestbidder.domain.auction.NotificationMode
 import com.bestbidder.domain.card.Card
 import com.bestbidder.domain.card.CardState
+import com.bestbidder.domain.user.CategoryPreferences
+import com.bestbidder.domain.user.User
 import com.bestbidder.infrastructure.security.AuthenticatedUser
 import com.bestbidder.usecase.auction.AuctionSort
 import com.bestbidder.usecase.auction.CreateAuctionUseCase
@@ -22,6 +24,7 @@ import com.bestbidder.usecase.auction.GetAuctionUseCase
 import com.bestbidder.usecase.auction.ManageFavoriteAuctionUseCase
 import com.bestbidder.usecase.auction.RegisterAuctionViewUseCase
 import com.bestbidder.usecase.port.CardRepository
+import com.bestbidder.usecase.user.GetUserUseCase
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -78,6 +81,9 @@ class AuctionControllerTest {
     @MockBean
     private lateinit var editAuctionUseCase: EditAuctionUseCase
 
+    @MockBean
+    private lateinit var getUserUseCase: GetUserUseCase
+
     private val now = Instant.now()
     private val defaultUserId = UUID.randomUUID()
     private val sampleCardId = UUID.randomUUID()
@@ -87,6 +93,17 @@ class AuctionControllerTest {
             AuthenticatedUser(defaultUserId, "paula"),
             null,
             emptyList(),
+        )
+
+    private fun userWithPreferences(preferences: CategoryPreferences) =
+        User(
+            id = defaultUserId,
+            email = "paula@test.com",
+            passwordHash = "hashed",
+            username = "paula",
+            description = null,
+            avatarNum = null,
+            preferences = preferences,
         )
 
     private val sampleCard =
@@ -249,11 +266,18 @@ class AuctionControllerTest {
                     cardCollection = null,
                     cardNumber = 5,
                     status = AuctionStatus.UPCOMING,
+                    boosted = true,
                 )
 
-            `when`(getAuctionUseCase.getAll(AuctionSort.ENDING_SOON)).thenReturn(listOf(summary))
+            `when`(getUserUseCase.getById(defaultUserId)).thenReturn(userWithPreferences(CategoryPreferences()))
+            `when`(getAuctionUseCase.getAll(AuctionSort.ENDING_SOON, CategoryPreferences()))
+                .thenReturn(listOf(summary))
 
-            mockMvc.perform(get("/api/auction/all"))
+            mockMvc.perform(
+                get("/api/auction/all")
+                    .param("sort", "ENDING_SOON")
+                    .with(authentication(authToken)),
+            )
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(summary.id.toString()))
@@ -265,23 +289,41 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$[0].cardCategory").value("Pokémon"))
                 .andExpect(jsonPath("$[0].cardNumber").value(5))
                 .andExpect(jsonPath("$[0].status").value("UPCOMING"))
+                .andExpect(jsonPath("$[0].boosted").value(true))
+        }
+
+        @Test
+        @DisplayName("GET /api/auction/all - Debe pasar las preferencias del usuario al caso de uso")
+        fun `should pass user preferences to use case`() {
+            val preferences = CategoryPreferences(pokemon = true, magic = true)
+            `when`(getUserUseCase.getById(defaultUserId)).thenReturn(userWithPreferences(preferences))
+            `when`(getAuctionUseCase.getAll(AuctionSort.POPULARITY, preferences)).thenReturn(emptyList())
+
+            mockMvc.perform(get("/api/auction/all").with(authentication(authToken)))
+                .andExpect(status().isOk)
+
+            verify(getAuctionUseCase).getAll(AuctionSort.POPULARITY, preferences)
         }
 
         @Test
         @DisplayName("GET /api/auction/all?sort=PRICE_ASC - Debe pasar la ordenación al caso de uso")
         fun `should pass sort param to use case`() {
-            `when`(getAuctionUseCase.getAll(AuctionSort.PRICE_ASC)).thenReturn(emptyList())
+            `when`(getUserUseCase.getById(defaultUserId)).thenReturn(userWithPreferences(CategoryPreferences()))
+            `when`(getAuctionUseCase.getAll(AuctionSort.PRICE_ASC, CategoryPreferences())).thenReturn(emptyList())
 
-            mockMvc.perform(get("/api/auction/all").param("sort", "PRICE_ASC"))
-                .andExpect(status().isOk)
+            mockMvc.perform(
+                get("/api/auction/all")
+                    .param("sort", "PRICE_ASC")
+                    .with(authentication(authToken)),
+            ).andExpect(status().isOk)
 
-            verify(getAuctionUseCase).getAll(AuctionSort.PRICE_ASC)
+            verify(getAuctionUseCase).getAll(AuctionSort.PRICE_ASC, CategoryPreferences())
         }
 
         @Test
         @DisplayName("GET /api/auction/all?sort=INVALIDO - Debe retornar 400")
         fun `should return 400 when sort param is invalid`() {
-            mockMvc.perform(get("/api/auction/all").param("sort", "INVALIDO"))
+            mockMvc.perform(get("/api/auction/all").param("sort", "INVALIDO").with(authentication(authToken)))
                 .andExpect(status().isBadRequest)
         }
     }

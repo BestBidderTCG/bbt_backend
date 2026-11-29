@@ -62,4 +62,13 @@ interface AuctionRepository {
     fun save(auction: Auction): Auction
 
     fun hasActiveAuctionsAsCreator(userId: UUID): Boolean
+
+    /**
+     * Multiplica atómicamente las vistas de la subasta por [factor].
+     * Si la subasta tiene 0 vistas se parte de 1, para que el aumento siempre tenga efecto.
+     */
+    fun multiplyViewCount(
+        id: UUID,
+        factor: Long,
+    )
 }

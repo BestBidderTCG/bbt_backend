@@ -203,4 +203,17 @@ interface JpaAuctionRepository : JpaRepository<AuctionEntity, UUID> {
     fun incrementViewCount(
         @Param("id") id: UUID,
     ): Int
+
+    @Modifying
+    @Query(
+        """
+        UPDATE AuctionEntity a
+        SET a.viewCount = (CASE WHEN a.viewCount < 1 THEN 1 ELSE a.viewCount END) * :factor
+        WHERE a.id = :id
+        """,
+    )
+    fun multiplyViewCount(
+        @Param("id") id: UUID,
+        @Param("factor") factor: Long,
+    ): Int
 }

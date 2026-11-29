@@ -71,7 +71,7 @@ object SseEvents {
             ),
     )
 
-    /** Nuevo saldo de un usuario al que le han devuelto una puja superada en [auctionId]. */
+    /** Nuevo saldo de un usuario tras un movimiento ligado a [auctionId] (devolución de puja superada o venta). */
     fun balanceChanged(
         auctionId: UUID,
         balance: Double,

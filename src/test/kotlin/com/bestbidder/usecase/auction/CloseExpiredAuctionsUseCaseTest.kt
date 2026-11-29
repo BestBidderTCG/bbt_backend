@@ -20,6 +20,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -31,6 +32,7 @@ class CloseExpiredAuctionsUseCaseTest {
     private val realtimeEventPort: RealtimeEventPort = mock(RealtimeEventPort::class.java)
     private val favoriteAuctionRepository: FavoriteAuctionRepository = mock(FavoriteAuctionRepository::class.java)
     private val pushNotificationPort: PushNotificationPort = mock(PushNotificationPort::class.java)
+    private val settleAuctionUseCase: SettleAuctionUseCase = mock(SettleAuctionUseCase::class.java)
     private val useCase =
         CloseExpiredAuctionsUseCase(
             auctionRepository,
@@ -38,6 +40,7 @@ class CloseExpiredAuctionsUseCaseTest {
             realtimeEventPort,
             favoriteAuctionRepository,
             pushNotificationPort,
+            settleAuctionUseCase,
         )
 
     private val now = Instant.now().truncatedTo(ChronoUnit.MINUTES)
@@ -135,5 +138,47 @@ class CloseExpiredAuctionsUseCaseTest {
             .send(emptyList(), PushMessages.favoriteEnded(auctionId, "Mewtwo"))
         verify(pushNotificationPort, never())
             .send(anyObject(), ArgumentMatchers.argThat { it?.type?.name == "AUCTION_WON" } ?: anyObject())
+    }
+
+    @Test
+    @DisplayName("Debe liquidar la subasta con la puja ganadora y avisar del nuevo saldo al creador")
+    fun `should settle auction and notify seller balance when there is a winning bid`() {
+        val winningBid =
+            Bid(auctionId = auctionId, bidderId = UUID.randomUUID(), bidderUsername = "carlos", amount = 75.0)
+        `when`(auctionRepository.getJustExpired(now)).thenReturn(listOf(auction))
+        `when`(bidRepository.findHighestBidByAuctionId(auctionId)).thenReturn(winningBid)
+        `when`(settleAuctionUseCase.execute(auction, winningBid)).thenReturn(125.0)
+
+        useCase.execute(now)
+
+        verify(settleAuctionUseCase, times(1)).execute(auction, winningBid)
+        verify(realtimeEventPort, times(1))
+            .publish(SseEvents.balanceChanged(auctionId, 125.0), Audience.Users(creatorId))
+    }
+
+    @Test
+    @DisplayName("No debe liquidar nada cuando nadie pujó")
+    fun `should not settle when there are no bids`() {
+        `when`(auctionRepository.getJustExpired(now)).thenReturn(listOf(auction))
+        `when`(bidRepository.findHighestBidByAuctionId(auctionId)).thenReturn(null)
+
+        useCase.execute(now)
+
+        verifyNoInteractions(settleAuctionUseCase)
+    }
+
+    @Test
+    @DisplayName("No debe avisar del saldo si la subasta ya estaba liquidada")
+    fun `should not notify balance when auction was already settled`() {
+        val winningBid =
+            Bid(auctionId = auctionId, bidderId = UUID.randomUUID(), bidderUsername = "carlos", amount = 75.0)
+        `when`(auctionRepository.getJustExpired(now)).thenReturn(listOf(auction))
+        `when`(bidRepository.findHighestBidByAuctionId(auctionId)).thenReturn(winningBid)
+        `when`(settleAuctionUseCase.execute(auction, winningBid)).thenReturn(null)
+
+        useCase.execute(now)
+
+        verify(realtimeEventPort, never())
+            .publish(SseEvents.balanceChanged(auctionId, 125.0), Audience.Users(creatorId))
     }
 }

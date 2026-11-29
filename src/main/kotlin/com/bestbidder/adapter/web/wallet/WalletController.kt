@@ -1,10 +1,12 @@
 package com.bestbidder.adapter.web.wallet
 
 import com.bestbidder.adapter.web.wallet.dto.BalanceResponse
+import com.bestbidder.adapter.web.wallet.dto.HeldBalanceResponse
 import com.bestbidder.adapter.web.wallet.dto.TopUpRequest
 import com.bestbidder.adapter.web.wallet.dto.WalletTransactionResponse
 import com.bestbidder.infrastructure.security.AuthenticatedUser
 import com.bestbidder.usecase.user.GetUserUseCase
+import com.bestbidder.usecase.wallet.GetHeldBalanceUseCase
 import com.bestbidder.usecase.wallet.GetTransactionHistoryUseCase
 import com.bestbidder.usecase.wallet.TopUpBalanceCommand
 import com.bestbidder.usecase.wallet.TopUpBalanceUseCase
@@ -24,6 +26,7 @@ class WalletController(
     private val getUserUseCase: GetUserUseCase,
     private val topUpBalanceUseCase: TopUpBalanceUseCase,
     private val getTransactionHistoryUseCase: GetTransactionHistoryUseCase,
+    private val getHeldBalanceUseCase: GetHeldBalanceUseCase,
 ) {
     private fun getCurrentUser(): AuthenticatedUser {
         val auth = SecurityContextHolder.getContext().authentication
@@ -32,6 +35,9 @@ class WalletController(
 
     @GetMapping("/balance")
     fun balance(): BalanceResponse = BalanceResponse(getUserUseCase.getById(getCurrentUser().id).balance)
+
+    @GetMapping("/held")
+    fun held(): HeldBalanceResponse = HeldBalanceResponse.fromDomain(getHeldBalanceUseCase.execute(getCurrentUser().id))
 
     @PostMapping("/top-up")
     fun topUp(

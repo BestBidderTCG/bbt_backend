@@ -19,11 +19,21 @@ class CloseExpiredAuctionsUseCase(
     private val realtimeEventPort: RealtimeEventPort,
     private val favoriteAuctionRepository: FavoriteAuctionRepository,
     private val pushNotificationPort: PushNotificationPort,
+    private val settleAuctionUseCase: SettleAuctionUseCase,
 ) {
     fun execute(now: Instant) {
         auctionRepository.getJustExpired(now).forEach { auction ->
             val winningBid = bidRepository.findHighestBidByAuctionId(auction.id)
             val cardName = auction.card.name
+
+            // Liquidación económica antes de avisar: comprador (AUCTION_PURCHASE) y vendedor (AUCTION_SALE)
+            val sellerNewBalance = winningBid?.let { settleAuctionUseCase.execute(auction, it) }
+            sellerNewBalance?.let {
+                realtimeEventPort.publish(
+                    SseEvents.balanceChanged(auction.id, it),
+                    Audience.Users(auction.creatorId),
+                )
+            }
 
             realtimeEventPort.publish(SseEvents.auctionEnded(auction.id, winningBid), Audience.Everyone)
 

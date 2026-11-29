@@ -85,6 +85,13 @@ class AuctionRepositoryAdapter(
         return jpaAuctionRepository.existsActiveOrUpcomingByCreator(userId)
     }
 
+    override fun multiplyViewCount(
+        id: UUID,
+        factor: Long,
+    ) {
+        jpaAuctionRepository.multiplyViewCount(id, factor)
+    }
+
     override fun save(auction: Auction): Auction {
         val creatorRef = jpaUserRepository.getReferenceById(auction.creatorId)
         val cardRef = jpaCardRepository.getReferenceById(auction.card.id)

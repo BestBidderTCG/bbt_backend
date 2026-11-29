@@ -2,6 +2,7 @@ package com.bestbidder.adapter.persistence.user
 
 import com.bestbidder.adapter.persistence.paymentcard.toDomain
 import com.bestbidder.adapter.persistence.paymentcard.toEntity
+import com.bestbidder.domain.user.CategoryPreferences
 import com.bestbidder.domain.user.User
 import com.bestbidder.usecase.port.UserRepository
 import org.springframework.stereotype.Component
@@ -62,6 +63,12 @@ private fun UserEntity.toDomain() =
         deletedAt = deletedAt,
         paymentCard = paymentCard?.toDomain(),
         balance = balance,
+        preferences =
+            CategoryPreferences(
+                pokemon = prefersPokemon,
+                riftbound = prefersRiftbound,
+                magic = prefersMagic,
+            ),
     )
 
 private fun User.toEntity(): UserEntity {
@@ -77,6 +84,9 @@ private fun User.toEntity(): UserEntity {
             deletionRequestedAt = deletionRequestedAt,
             deletedAt = deletedAt,
             balance = balance,
+            prefersPokemon = preferences.pokemon,
+            prefersRiftbound = preferences.riftbound,
+            prefersMagic = preferences.magic,
         )
     entity.paymentCard = paymentCard?.toEntity(entity)
     return entity

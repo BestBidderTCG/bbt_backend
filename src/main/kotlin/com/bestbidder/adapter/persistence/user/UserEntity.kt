@@ -38,6 +38,12 @@ class UserEntity(
     val deletedAt: Instant? = null,
     @Column(nullable = false, columnDefinition = "double precision not null default 0")
     val balance: Double = 0.0,
+    @Column(name = "prefers_pokemon", nullable = false, columnDefinition = "boolean not null default false")
+    val prefersPokemon: Boolean = false,
+    @Column(name = "prefers_riftbound", nullable = false, columnDefinition = "boolean not null default false")
+    val prefersRiftbound: Boolean = false,
+    @Column(name = "prefers_magic", nullable = false, columnDefinition = "boolean not null default false")
+    val prefersMagic: Boolean = false,
 ) {
     @OneToOne(mappedBy = "user", cascade = [CascadeType.ALL], orphanRemoval = true)
     var paymentCard: PaymentCardEntity? = null

@@ -55,6 +55,41 @@ components:
           maxLength: 50
           example: "secreto85"
 
+    PreferencesRequest:
+      type: object
+      required: [pokemon, riftbound, magic]
+      properties:
+        pokemon:
+          type: boolean
+          example: true
+        riftbound:
+          type: boolean
+          example: false
+        magic:
+          type: boolean
+          example: true
+
+    PatchPreferencesRequest:
+      type: object
+      description: Todos los campos son opcionales.
+      properties:
+        pokemon:
+          type: boolean
+        riftbound:
+          type: boolean
+        magic:
+          type: boolean
+
+    PreferencesResponse:
+      type: object
+      properties:
+        pokemon:
+          type: boolean
+        riftbound:
+          type: boolean
+        magic:
+          type: boolean
+
     UserResponse:
       type: object
       properties:
@@ -913,6 +948,40 @@ components:
           format: double
           example: 150.0
 
+    HeldBidResponse:
+      type: object
+      properties:
+        auctionId:
+          type: string
+          format: uuid
+        cardName:
+          type: string
+          example: "Mewtwo"
+        cardImage:
+          type: string
+        amount:
+          type: number
+          format: double
+          description: Importe de tu puja ganadora, retenido hasta que termine la subasta.
+          example: 4.0
+        endsAt:
+          type: string
+          format: date-time
+
+    HeldBalanceResponse:
+      type: object
+      properties:
+        total:
+          type: number
+          format: double
+          description: Suma de todas las pujas ganadoras en subastas en curso (ya descontada del saldo disponible).
+          example: 14.5
+        bids:
+          type: array
+          description: Desglose por subasta, ordenado por fecha de fin (la más próxima primero).
+          items:
+            $ref: '#/components/schemas/HeldBidResponse'
+
     WalletTransactionResponse:
       type: object
       properties:
@@ -921,11 +990,15 @@ components:
           format: uuid
         type:
           type: string
-          enum: [TOP_UP, BID_HOLD, BID_REFUND]
+          enum: [TOP_UP, BID_HOLD, BID_REFUND, AUCTION_PURCHASE, AUCTION_SALE, AUCTION_BOOST]
           description: |
             - TOP_UP: recarga de saldo
             - BID_HOLD: saldo retenido al pujar
             - BID_REFUND: saldo devuelto al ser superada la puja
+            - AUCTION_PURCHASE: compra confirmada al ganar una subasta. El importe ya se descontó
+              al pujar (BID_HOLD), por lo que `balanceAfter` no cambia respecto al saldo actual.
+            - AUCTION_SALE: ingreso del importe ganador al vendedor cuando su subasta termina con pujas
+            - AUCTION_BOOST: pago por potenciar una subasta propia (descuenta saldo)
           example: "TOP_UP"
         amount:
           type: number
@@ -1213,6 +1286,75 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/users/me/preferences:
+    get:
+      summary: Obtener mis categorías preferidas
+      description: Por defecto las tres están a false.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Preferencias actuales.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesResponse'
+        '401':
+          description: No autorizado.
+    put:
+      summary: Guardar mis categorías preferidas
+      description: Reemplaza las tres preferencias. `true` significa que la categoría es una preferencia.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesRequest'
+      responses:
+        '200':
+          description: Preferencias guardadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesResponse'
+        '400':
+          description: Falta alguno de los tres campos o no es booleano.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
+
+    patch:
+      summary: Editar parcialmente mis categorías preferidas
+      description: Solo se modifican las categorías que vengan en el body; las demás se mantienen.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchPreferencesRequest'
+      responses:
+        '200':
+          description: Preferencias actualizadas (devuelve las tres).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesResponse'
+        '400':
+          description: Algún campo no es booleano.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
+
   /api/users/me/password:
     patch:
       summary: Cambiar contraseña
@@ -1360,6 +1502,56 @@ paths:
                   $ref: '#/components/schemas/FavoriteAuctionResponse'
         '401':
           description: No autorizado.
+
+  /api/auction/{id}/boost:
+    post:
+      tags:
+        - Auction
+      summary: Potenciar una subasta propia
+      description: |
+        Cuesta **3 €** (se descuentan del saldo) y multiplica por **100** las vistas de la subasta,
+        para que suba en el orden por popularidad (`sort=POPULARITY`). Si la subasta tenía 0 vistas,
+        se parte de 1 (queda en 100).
+
+        Reglas: solo el creador, solo subastas que no han terminado (pendientes o en curso) y una
+        única vez por subasta. Registra una transacción `AUCTION_BOOST`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Subasta potenciada. Devuelve la transacción (`balanceAfter` es el saldo restante).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletTransactionResponse'
+              example:
+                id: "3f2b8c1e-0000-0000-0000-000000000000"
+                type: AUCTION_BOOST
+                amount: 3.0
+                balanceAfter: 47.0
+                description: "Potenciar subasta de Charizard"
+                createdAt: "2026-11-29T20:00:00"
+        '400':
+          description: La subasta no existe, no es tuya, ya terminó o ya estaba potenciada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
+        '409':
+          description: Saldo insuficiente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
 
   /api/auction/{id}:
     get:
@@ -2252,6 +2444,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BalanceResponse'
+        '401':
+          description: No autorizado.
+
+  /api/wallet/held:
+    get:
+      tags:
+        - Wallet
+      summary: Consultar mi dinero retenido
+      description: |
+        Dinero retenido por las pujas en las que vas ganando en subastas en curso.
+        Ese importe ya no forma parte de `balance` (saldo disponible). Se libera como
+        BID_REFUND si te superan, o se confirma como AUCTION_PURCHASE si ganas la subasta.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Total retenido y desglose por subasta (total 0 y lista vacía si no hay nada retenido).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeldBalanceResponse'
         '401':
           description: No autorizado.
 

@@ -11,6 +11,7 @@ import java.util.UUID
 /**
  * Puerto de persistencia para la gestión del ciclo de vida de las subastas.
  */
+@Suppress("TooManyFunctions")
 interface AuctionRepository {
     /**
      * Obtiene una subasta por su identificador único.
@@ -30,7 +31,10 @@ interface AuctionRepository {
     /**
      * Obtiene todas las subastas registradas.
      */
-    fun getAllSummaries(sort: AuctionSort): List<AuctionListItem>
+    fun getAllSummaries(
+        sort: AuctionSort,
+        preferredCategories: List<String> = emptyList(),
+    ): List<AuctionListItem>
 
     /**
      * Obtiene las subastas creadas por el usuario logueado.
@@ -61,4 +65,13 @@ interface AuctionRepository {
     fun save(auction: Auction): Auction
 
     fun hasActiveAuctionsAsCreator(userId: UUID): Boolean
+
+    /**
+     * Multiplica atómicamente las vistas de la subasta por [factor].
+     * Si la subasta tiene 0 vistas se parte de 1, para que el aumento siempre tenga efecto.
+     */
+    fun multiplyViewCount(
+        id: UUID,
+        factor: Long,
+    )
 }

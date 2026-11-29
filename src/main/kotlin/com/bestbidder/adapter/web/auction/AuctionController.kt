@@ -6,6 +6,8 @@ import com.bestbidder.adapter.web.auction.dto.AuctionResponse
 import com.bestbidder.adapter.web.auction.dto.AuctionSummaryResponse
 import com.bestbidder.adapter.web.auction.dto.CreateAuctionRequest
 import com.bestbidder.adapter.web.auction.dto.EditAuctionRequest
+import com.bestbidder.adapter.web.auction.dto.FavoriteAuctionResponse
+import com.bestbidder.domain.auction.NotificationMode
 import com.bestbidder.infrastructure.security.AuthenticatedUser
 import com.bestbidder.usecase.auction.AuctionSort
 import com.bestbidder.usecase.auction.CreateAuctionUseCase
@@ -15,6 +17,7 @@ import com.bestbidder.usecase.auction.GetAuctionUseCase
 import com.bestbidder.usecase.auction.ManageFavoriteAuctionUseCase
 import com.bestbidder.usecase.auction.RegisterAuctionViewUseCase
 import com.bestbidder.usecase.port.CardRepository
+import com.bestbidder.usecase.user.GetUserUseCase
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -34,6 +37,7 @@ import java.util.UUID
  */
 @RestController
 @RequestMapping("/api/auction")
+@Suppress("LongParameterList")
 class AuctionController(
     private val createAuctionUseCase: CreateAuctionUseCase,
     private val getAuctionUseCase: GetAuctionUseCase,
@@ -41,6 +45,7 @@ class AuctionController(
     private val manageFavoriteAuctionUseCase: ManageFavoriteAuctionUseCase,
     private val registerAuctionViewUseCase: RegisterAuctionViewUseCase,
     private val editAuctionUseCase: EditAuctionUseCase,
+    private val getUserUseCase: GetUserUseCase,
 ) {
     /**
      * Registra una nueva subasta asociada a una carta previamente guardada.
@@ -114,12 +119,15 @@ class AuctionController(
 
     /**
      * Recupera el listado de subastas en curso, ordenado según el criterio indicado.
+     * Con `POPULARITY` van primero las categorías preferidas del usuario y al final las demás.
      */
     @GetMapping("/all")
     fun getAll(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
         @RequestParam(defaultValue = "POPULARITY") sort: AuctionSort,
     ): ResponseEntity<List<AuctionListItemResponse>> {
-        val auctions = getAuctionUseCase.getAll(sort).map { AuctionListItemResponse.fromDomain(it) }
+        val preferences = getUserUseCase.getById(principal.id).preferences
+        val auctions = getAuctionUseCase.getAll(sort, preferences).map { AuctionListItemResponse.fromDomain(it) }
         return ResponseEntity.ok(auctions)
     }
 
@@ -135,18 +143,49 @@ class AuctionController(
     }
 
     /**
-     * Añade una subasta a la lista de favoritas del usuario autenticado.
+     * Recupera el listado de subasta del usuario pasado como parámetro.
      */
-    @PostMapping("/{auctionId}/favorite")
+    @GetMapping("/user/{id}")
+    fun getMyAuctions(
+        @PathVariable id: UUID,
+    ): ResponseEntity<List<AuctionSummaryResponse>> {
+        val auctions = getAuctionUseCase.getUserAuctions(id).map { AuctionSummaryResponse.fromDomain(it) }
+        return ResponseEntity.ok(auctions)
+    }
+
+    /**
+     * Añade una subasta a la lista de favoritas del usuario autenticado con el modo de notificación indicado.
+     * Si ya era favorita, actualiza su modo de notificación.
+     */
+    @PostMapping("/{auctionId}/favorite/{notificationMode}")
     fun addFavorite(
         @PathVariable auctionId: UUID,
+        @PathVariable notificationMode: NotificationMode,
         @AuthenticationPrincipal principal: AuthenticatedUser,
     ): ResponseEntity<Void> {
         manageFavoriteAuctionUseCase.addFavorite(
             userId = principal.id,
             auctionId = auctionId,
+            notificationMode = notificationMode,
         )
         return ResponseEntity.status(HttpStatus.CREATED).build()
+    }
+
+    /**
+     * Cambia el modo de notificación de una subasta que ya está en favoritos del usuario autenticado.
+     */
+    @PatchMapping("/{auctionId}/favorite/{notificationMode}")
+    fun changeNotificationMode(
+        @PathVariable auctionId: UUID,
+        @PathVariable notificationMode: NotificationMode,
+        @AuthenticationPrincipal principal: AuthenticatedUser,
+    ): ResponseEntity<Void> {
+        manageFavoriteAuctionUseCase.changeNotificationMode(
+            userId = principal.id,
+            auctionId = auctionId,
+            notificationMode = notificationMode,
+        )
+        return ResponseEntity.noContent().build()
     }
 
     /**
@@ -165,16 +204,16 @@ class AuctionController(
     }
 
     /**
-     * Obtiene todas las subastas favoritas del usuario autenticado.
+     * Obtiene todas las subastas favoritas del usuario autenticado, con su modo de notificación.
      */
     @GetMapping("/favorites")
     fun getFavorites(
         @AuthenticationPrincipal principal: AuthenticatedUser,
-    ): ResponseEntity<List<AuctionResponse>> {
+    ): ResponseEntity<List<FavoriteAuctionResponse>> {
         val favorites =
             manageFavoriteAuctionUseCase
                 .getUserFavorites(principal.id)
-                .map { AuctionResponse.fromDomain(it) }
+                .map { FavoriteAuctionResponse.fromDomain(it) }
         return ResponseEntity.ok(favorites)
     }
 }

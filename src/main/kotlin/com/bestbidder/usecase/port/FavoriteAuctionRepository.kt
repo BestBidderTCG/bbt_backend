@@ -1,12 +1,14 @@
 package com.bestbidder.usecase.port
 
-import com.bestbidder.domain.auction.Auction
+import com.bestbidder.domain.auction.FavoriteAuctionItem
+import com.bestbidder.domain.auction.NotificationMode
 import java.util.UUID
 
 interface FavoriteAuctionRepository {
     fun addFavorite(
         userId: UUID,
         auctionId: UUID,
+        notificationMode: NotificationMode,
     )
 
     fun removeFavorite(
@@ -19,5 +21,20 @@ interface FavoriteAuctionRepository {
         auctionId: UUID,
     ): Boolean
 
-    fun getFavoritesByUserId(userId: UUID): List<Auction>
+    fun changeNotificationMode(
+        userId: UUID,
+        auctionId: UUID,
+        notificationMode: NotificationMode,
+    )
+
+    fun getFavoritesByUserId(userId: UUID): List<FavoriteAuctionItem>
+
+    /**
+     * IDs de los usuarios (no eliminados) que tienen la subasta en favoritos
+     * con alguno de los [modes] de notificación.
+     */
+    fun findUserIdsByAuctionId(
+        auctionId: UUID,
+        modes: Collection<NotificationMode>,
+    ): List<UUID>
 }

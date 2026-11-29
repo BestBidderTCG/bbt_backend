@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import java.time.Instant
 import java.util.UUID
 
 class GetUserUseCaseTest {
@@ -16,23 +17,24 @@ class GetUserUseCaseTest {
     private val useCase = GetUserUseCase(userRepository)
     private val userId = UUID.randomUUID()
 
+    private fun buildUser(deletedAt: Instant? = null) =
+        User(
+            id = userId,
+            email = "david@test.com",
+            passwordHash = "hashed",
+            username = "david_85",
+            description = null,
+            avatarNum = null,
+            deletedAt = deletedAt,
+        )
+
     @Test
     @DisplayName("Debe retornar el usuario si existe")
     fun `should return user when exists`() {
-        val user =
-            User(
-                userId,
-                "david@test.com",
-                "hashed",
-                "david_85",
-                null,
-                null,
-            )
+        val user = buildUser()
         `when`(userRepository.findById(userId)).thenReturn(user)
 
-        val result = useCase.getById(userId)
-
-        assertEquals(user, result)
+        assertEquals(user, useCase.getById(userId))
     }
 
     @Test
@@ -40,8 +42,14 @@ class GetUserUseCaseTest {
     fun `should throw exception when user not found`() {
         `when`(userRepository.findById(userId)).thenReturn(null)
 
-        assertThrows(UserNotFoundException::class.java) {
-            useCase.getById(userId)
-        }
+        assertThrows(UserNotFoundException::class.java) { useCase.getById(userId) }
+    }
+
+    @Test
+    @DisplayName("Debe lanzar excepción si el usuario está borrado")
+    fun `should throw exception when user is deleted`() {
+        `when`(userRepository.findById(userId)).thenReturn(buildUser(deletedAt = Instant.now()))
+
+        assertThrows(UserNotFoundException::class.java) { useCase.getById(userId) }
     }
 }

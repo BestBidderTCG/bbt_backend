@@ -5,6 +5,7 @@ import com.bestbidder.adapter.persistence.user.JpaUserRepository
 import com.bestbidder.domain.bid.AuctionHistory
 import com.bestbidder.domain.bid.Bid
 import com.bestbidder.domain.bid.BidderHistory
+import com.bestbidder.domain.wallet.HeldBid
 import com.bestbidder.usecase.port.BidRepository
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -44,4 +45,9 @@ class BidRepositoryAdapter(
 
     override fun getBidHistoryByAuction(auctionId: UUID): List<AuctionHistory> =
         jpaBidRepository.findBidHistoryByAuctionId(auctionId).map { it.toDomain() }
+
+    override fun findHeldBidsByUser(
+        bidderId: UUID,
+        now: Instant,
+    ): List<HeldBid> = jpaBidRepository.findHeldBidsByBidderId(bidderId, now).map { it.toDomain() }
 }

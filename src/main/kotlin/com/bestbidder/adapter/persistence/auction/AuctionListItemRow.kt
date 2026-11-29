@@ -19,6 +19,7 @@ data class AuctionListItemRow(
     val cardCollection: String?,
     val cardNumber: Int?,
     val viewCount: Long,
+    val boosted: Boolean,
 ) {
     fun toSummary(now: Instant): AuctionListItem =
         AuctionListItem(
@@ -32,5 +33,6 @@ data class AuctionListItemRow(
             cardCollection = cardCollection,
             cardNumber = cardNumber,
             status = if (startedAt.isAfter(now)) AuctionStatus.UPCOMING else AuctionStatus.IN_PROGRESS,
+            boosted = boosted,
         )
 }

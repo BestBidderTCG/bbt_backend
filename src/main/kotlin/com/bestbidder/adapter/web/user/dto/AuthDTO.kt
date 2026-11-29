@@ -40,7 +40,6 @@ data class ChangePasswordRequest(
     @field:NotBlank @field:Size(min = 6, max = 50) val newPassword: String,
 )
 
-// Respuestas
 data class UserResponse(
     val id: UUID,
     val email: String,
@@ -48,9 +47,12 @@ data class UserResponse(
     val description: String?,
     val avatarNum: Int?,
     val createdAt: LocalDateTime,
+    val auctionCount: Long = 0L,
+    val bidCount: Long = 0L,
+    val cardCount: Long = 0L,
 ) {
     companion object {
-        fun fromDomain(user: User) =
+        fun fromDomain(user: User): UserResponse =
             UserResponse(
                 id = user.id,
                 email = user.email,
@@ -62,7 +64,6 @@ data class UserResponse(
     }
 }
 
-// Perfil público
 data class PublicUserResponse(
     val id: UUID,
     val username: String,
@@ -71,7 +72,7 @@ data class PublicUserResponse(
     val avatarNum: Int?,
 ) {
     companion object {
-        fun fromDomain(user: User) =
+        fun fromDomain(user: User): PublicUserResponse =
             PublicUserResponse(
                 id = user.id,
                 username = user.username,

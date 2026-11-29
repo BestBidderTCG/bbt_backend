@@ -20,6 +20,7 @@ data class AuctionListItem(
     val cardCollection: String?,
     val cardNumber: Int?,
     val status: AuctionStatus,
+    val boosted: Boolean = false,
 )
 
 fun remainingDaysUntil(

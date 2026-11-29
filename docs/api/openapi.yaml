@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: BestBidder TCG API
-  version: 0.2.0
+  version: 0.3.0
   description: Contrato completo de la API de BestBidder TCG sincronizado con el código fuente.
 
 servers:
@@ -55,6 +55,41 @@ components:
           maxLength: 50
           example: "secreto85"
 
+    PreferencesRequest:
+      type: object
+      required: [pokemon, riftbound, magic]
+      properties:
+        pokemon:
+          type: boolean
+          example: true
+        riftbound:
+          type: boolean
+          example: false
+        magic:
+          type: boolean
+          example: true
+
+    PatchPreferencesRequest:
+      type: object
+      description: Todos los campos son opcionales.
+      properties:
+        pokemon:
+          type: boolean
+        riftbound:
+          type: boolean
+        magic:
+          type: boolean
+
+    PreferencesResponse:
+      type: object
+      properties:
+        pokemon:
+          type: boolean
+        riftbound:
+          type: boolean
+        magic:
+          type: boolean
+
     UserResponse:
       type: object
       properties:
@@ -74,10 +109,29 @@ components:
           example: "Coleccionista principal"
         avatarNum:
           type: integer
+          nullable: true
           example: 1
         createdAt:
           type: string
           format: date-time
+        auctionCount:
+          type: integer
+          format: int64
+          default: 0
+          description: Número de subastas del usuario.
+          example: 3
+        bidCount:
+          type: integer
+          format: int64
+          default: 0
+          description: Número de pujas del usuario.
+          example: 12
+        cardCount:
+          type: integer
+          format: int64
+          default: 0
+          description: Número de cartas del usuario.
+          example: 25
 
     PublicUserResponse:
       type: object
@@ -119,8 +173,10 @@ components:
       properties:
         description:
           type: string
+          nullable: true
         avatarNum:
           type: integer
+          nullable: true
 
     ChangePasswordRequest:
       type: object
@@ -177,14 +233,17 @@ components:
 
     AuctionResponse:
       type: object
+      description: |
+        Respuesta de creación/edición de subasta. Ojo: `creator_id`, `creator_username` y `min_prize`
+        van en snake_case; el resto de campos en camelCase.
       properties:
         id:
           type: string
           format: uuid
-        creatorId:
+        creator_id:
           type: string
           format: uuid
-        creatorUsername:
+        creator_username:
           type: string
           example: "user1"
         card:
@@ -193,7 +252,7 @@ components:
           type: string
           nullable: true
           example: "Carta en perfecto estado, funda incluida."
-        minPrize:
+        min_prize:
           type: number
           format: double
           example: 80.0
@@ -208,25 +267,19 @@ components:
           example: 3
         status:
           type: string
-          enum: [UPCOMING, IN_PROGRESS, FINISHED, CANCELLED]
+          enum: [UPCOMING, IN_PROGRESS, FINISHED]
           example: "IN_PROGRESS"
 
     CreateAuctionRequest:
       type: object
+      description: |
+        El creador (id y username) se toma del token JWT; la carta debe pertenecer al usuario autenticado.
       required:
-        - creator_id
-        - creator_username
         - card_id
         - min_prize
         - started_at
         - duration_in_days
       properties:
-        creator_id:
-          type: string
-          format: uuid
-        creator_username:
-          type: string
-          example: "user1"
         card_id:
           type: string
           format: uuid
@@ -272,7 +325,7 @@ components:
 
     AuctionListItemResponse:
       type: object
-      description: Resumen de una subasta para el listado principal o favoritos.
+      description: Resumen de una subasta para el listado principal.
       properties:
         id:
           type: string
@@ -305,6 +358,89 @@ components:
           type: string
           nullable: true
           example: "Pokémon 151"
+        cardNumber:
+          type: integer
+          nullable: true
+          description: Número de la carta dentro de su colección; null si no tiene.
+          example: 6
+        status:
+          type: string
+          enum: [UPCOMING, IN_PROGRESS]
+          description: Estado de la subasta (en el listado solo aparecen pendientes de empezar o en curso).
+          example: "IN_PROGRESS"
+        boosted:
+          type: boolean
+          description: Indica si la subasta está potenciada (`POST /api/auction/{id}/boost`).
+          example: false
+
+    NotificationMode:
+      type: string
+      enum: [NONE, BASIC, ALL]
+      default: BASIC
+      description: |
+        Notificaciones push que el usuario quiere recibir de una subasta favorita:
+        - NONE: ninguna notificación
+        - BASIC: inicio y fin de la subasta
+        - ALL: inicio, fin y pujas
+
+    FavoriteAuctionResponse:
+      type: object
+      description: |
+        Subasta favorita del usuario autenticado. Tiene los mismos campos que `AuctionListItemResponse`
+        más `notificationMode`, que siempre está presente porque solo existe para subastas favoritas.
+        A diferencia del listado principal, también incluye subastas ya finalizadas.
+      required:
+        - id
+        - cardName
+        - cardImage
+        - currentBid
+        - remainingDays
+        - cardState
+        - cardCategory
+        - status
+        - notificationMode
+      properties:
+        id:
+          type: string
+          format: uuid
+        cardName:
+          type: string
+          example: "Charizard ex"
+        cardImage:
+          type: string
+          example: "https://res.cloudinary.com/ee6azugw/image/upload/bestbidder/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg"
+        currentBid:
+          type: number
+          format: double
+          description: Importe de la última puja, o el precio mínimo si aún no hay pujas.
+          example: 650.0
+        remainingDays:
+          type: integer
+          minimum: 0
+          maximum: 7
+          description: Días restantes (redondeado hacia arriba). 0 si la subasta ya ha terminado.
+          example: 3
+        cardState:
+          type: string
+          enum: [NEW, NEAR_MINT, GOOD, LIGHT_PLAYED, POOR]
+          example: "NEAR_MINT"
+        cardCategory:
+          type: string
+          example: "Pokémon"
+        cardCollection:
+          type: string
+          nullable: true
+          example: "Pokémon 151"
+        cardNumber:
+          type: integer
+          nullable: true
+          example: 6
+        status:
+          type: string
+          enum: [UPCOMING, IN_PROGRESS, FINISHED]
+          example: "IN_PROGRESS"
+        notificationMode:
+          $ref: '#/components/schemas/NotificationMode'
 
     AuctionSummaryResponse:
       type: object
@@ -372,7 +508,7 @@ components:
           format: uuid
         status:
           type: string
-          enum: [UPCOMING, IN_PROGRESS, FINISHED, CANCELLED]
+          enum: [UPCOMING, IN_PROGRESS, FINISHED]
           example: "IN_PROGRESS"
         cardName:
           type: string
@@ -437,7 +573,7 @@ components:
           nullable: true
           description: |
             Si la subasta está en favoritos del usuario autenticado.
-            Null si quien consulta es el propietario o no está autenticado.
+            Null si quien consulta es el propietario.
 
     CreateCardRequest:
       type: object
@@ -472,9 +608,11 @@ components:
 
     UpdateCardRequest:
       type: object
+      description: Solo se actualizan los campos enviados (los omitidos conservan su valor).
       properties:
         name:
           type: string
+          nullable: true
           example: "Charizard ex Editado"
         category:
           type: string
@@ -492,6 +630,7 @@ components:
         state:
           type: string
           enum: [NEW, NEAR_MINT, GOOD, LIGHT_PLAYED, POOR]
+          nullable: true
           example: "NEAR_MINT"
         description:
           type: string
@@ -513,6 +652,10 @@ components:
         image:
           type: string
           example: "https://res.cloudinary.com/ee6azugw/image/upload/bestbidder/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg"
+        inAuction:
+          type: boolean
+          description: Indica si la carta está actualmente en una subasta activa o pendiente de iniciar.
+          example: true
 
     CatalogResponse:
       type: object
@@ -672,8 +815,8 @@ components:
           type: string
           example: "user2"
         bidderAvatar:
-          type: string
-          example: "2"
+          type: integer
+          example: 2
         amount:
           type: number
           format: double
@@ -681,7 +824,7 @@ components:
 
     BidderHistoryResponse:
       type: object
-      description: Resumen de la participación del usuario autenticado en una subasta.
+      description: Una puja del usuario autenticado, con los datos de la subasta en la que se hizo.
       properties:
         auctionId:
           type: string
@@ -695,22 +838,207 @@ components:
         amount:
           type: number
           format: double
-          description: Importe de la puja más alta del usuario en esa subasta.
+          description: Importe de esta puja.
           example: 300.0
         status:
           type: string
-          enum: [UPCOMING, IN_PROGRESS, ENDED, CANCELLED]
+          enum: [UPCOMING, IN_PROGRESS, FINISHED]
           example: "IN_PROGRESS"
         iAmWinning:
           type: boolean
           nullable: true
-          description: |
-            Si la puja más alta del usuario es también la más alta de la subasta.
-            Null si la subasta está cancelada.
+          description: Si esta puja es la más alta de la subasta en este momento.
           example: true
+
+    FollowListItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+          example: "user2"
+        avatarNum:
+          type: integer
+          nullable: true
+          example: 2
+        followedByMe:
+          type: boolean
+          example: true
+
+    FollowStatsResponse:
+      type: object
+      properties:
+        followersCount:
+          type: integer
+          format: int64
+          example: 12
+        followingCount:
+          type: integer
+          format: int64
+          example: 8
+        following:
+          type: boolean
+          example: true
+
+    PaymentCardRequest:
+      type: object
+      description: |
+        Datos de la tarjeta. El número completo y el CVV solo se validan, nunca se guardan:
+        el servidor conserva únicamente el titular, los últimos 4 dígitos y la caducidad.
+      required:
+        - cardNumber
+        - holderName
+        - expiryMonth
+        - expiryYear
+        - cvv
+      properties:
+        cardNumber:
+          type: string
+          pattern: '^\d{16}$'
+          example: "1234123412341234"
+        holderName:
+          type: string
+          example: "Paula García"
+        expiryMonth:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 12
+        expiryYear:
+          type: integer
+          example: 2028
+        cvv:
+          type: string
+          pattern: '^\d{3}$'
+          example: "123"
+
+    PaymentCardResponse:
+      type: object
+      properties:
+        holderName:
+          type: string
+          example: "user1"
+        maskedNumber:
+          type: string
+          example: "**** **** **** 1234"
+        expiryMonth:
+          type: integer
+          example: 12
+        expiryYear:
+          type: integer
+          example: 2028
+
+    TopUpRequest:
+      type: object
+      required:
+        - amount
+      properties:
+        amount:
+          type: number
+          format: double
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 1000
+          description: Importe a recargar. Máximo 1000 € por recarga.
+          example: 50.0
+
+    BalanceResponse:
+      type: object
+      properties:
+        balance:
+          type: number
+          format: double
+          example: 150.0
+
+    HeldBidResponse:
+      type: object
+      properties:
+        auctionId:
+          type: string
+          format: uuid
+        cardName:
+          type: string
+          example: "Mewtwo"
+        cardImage:
+          type: string
+        amount:
+          type: number
+          format: double
+          description: Importe de tu puja ganadora, retenido hasta que termine la subasta.
+          example: 4.0
+        endsAt:
+          type: string
+          format: date-time
+
+    HeldBalanceResponse:
+      type: object
+      properties:
+        total:
+          type: number
+          format: double
+          description: Suma de todas las pujas ganadoras en subastas en curso (ya descontada del saldo disponible).
+          example: 14.5
+        bids:
+          type: array
+          description: Desglose por subasta, ordenado por fecha de fin (la más próxima primero).
+          items:
+            $ref: '#/components/schemas/HeldBidResponse'
+
+    WalletTransactionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [TOP_UP, BID_HOLD, BID_REFUND, AUCTION_PURCHASE, AUCTION_SALE, AUCTION_BOOST]
+          description: |
+            - TOP_UP: recarga de saldo
+            - BID_HOLD: saldo retenido al pujar
+            - BID_REFUND: saldo devuelto al ser superada la puja
+            - AUCTION_PURCHASE: compra confirmada al ganar una subasta. El importe ya se descontó
+              al pujar (BID_HOLD), por lo que `balanceAfter` no cambia respecto al saldo actual.
+            - AUCTION_SALE: ingreso del importe ganador al vendedor cuando su subasta termina con pujas
+            - AUCTION_BOOST: pago por potenciar una subasta propia (descuenta saldo)
+          example: "TOP_UP"
+        amount:
+          type: number
+          format: double
+          example: 50.0
+        balanceAfter:
+          type: number
+          format: double
+          description: Saldo del usuario tras el movimiento.
+          example: 150.0
+        description:
+          type: string
+          example: "Recarga con tarjeta **** **** **** 1234"
+        createdAt:
+          type: string
+          format: date-time
+
+    RegisterDeviceRequest:
+      type: object
+      required:
+        - token
+        - platform
+      properties:
+        token:
+          type: string
+          maxLength: 512
+          description: Token FCM del dispositivo.
+          example: "fcm-token-de-ejemplo"
+        platform:
+          type: string
+          description: Plataforma del dispositivo (valor del enum `DevicePlatform` del backend).
+          example: "ANDROID"
 
     ErrorResponse:
       type: object
+      description: Formato de error estándar (GlobalExceptionHandler).
       properties:
         status:
           type: integer
@@ -721,6 +1049,16 @@ components:
         message:
           type: string
           example: "Mensaje descriptivo del error"
+
+    SimpleErrorResponse:
+      type: object
+      description: |
+        Formato de error alternativo, usado por los handlers de wallet, pujas y tarjeta de pago
+        (saldo insuficiente, puja superada, tarjeta inválida / duplicada / inexistente).
+      properties:
+        error:
+          type: string
+          example: "Saldo insuficiente"
 
 paths:
   /api/health:
@@ -757,8 +1095,16 @@ paths:
                 $ref: '#/components/schemas/LoginResponse'
         '400':
           description: Datos inválidos (email/username con formato incorrecto o contraseña fuera del rango 6-50).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: El email o el username ya existen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/auth/login:
     post:
@@ -778,6 +1124,10 @@ paths:
                 $ref: '#/components/schemas/LoginResponse'
         '401':
           description: Credenciales incorrectas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/auth/refresh:
     post:
@@ -797,6 +1147,10 @@ paths:
                 $ref: '#/components/schemas/LoginResponse'
         '401':
           description: Refresh token inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/auth/logout:
     post:
@@ -878,6 +1232,10 @@ paths:
                 $ref: '#/components/schemas/UserResponse'
         '400':
           description: Datos inválidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autorizado.
     delete:
@@ -927,6 +1285,79 @@ paths:
           description: No autorizado.
         '404':
           description: Usuario no encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/users/me/preferences:
+    get:
+      summary: Obtener mis categorías preferidas
+      description: Por defecto las tres están a false.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Preferencias actuales.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesResponse'
+        '401':
+          description: No autorizado.
+    put:
+      summary: Guardar mis categorías preferidas
+      description: Reemplaza las tres preferencias. `true` significa que la categoría es una preferencia.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesRequest'
+      responses:
+        '200':
+          description: Preferencias guardadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesResponse'
+        '400':
+          description: Falta alguno de los tres campos o no es booleano.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
+
+    patch:
+      summary: Editar parcialmente mis categorías preferidas
+      description: Solo se modifican las categorías que vengan en el body; las demás se mantienen.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchPreferencesRequest'
+      responses:
+        '200':
+          description: Preferencias actualizadas (devuelve las tres).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesResponse'
+        '400':
+          description: Algún campo no es booleano.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
 
   /api/users/me/password:
     patch:
@@ -944,6 +1375,10 @@ paths:
           description: Contraseña cambiada correctamente.
         '400':
           description: Nueva contraseña inválida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Contraseña actual incorrecta o no autorizado.
 
@@ -995,7 +1430,7 @@ paths:
     get:
       summary: Obtener el listado de subastas en curso
       description: |
-        Devuelve un resumen de las subastas no canceladas y no finalizadas, ordenadas según el parámetro `sort`.
+        Devuelve un resumen de las subastas pendientes de empezar y en curso, ordenadas según el parámetro `sort`.
         El filtrado se realiza en el cliente; el backend solo gestiona la ordenación.
       parameters:
         - name: sort
@@ -1010,10 +1445,14 @@ paths:
             - PRICE_ASC / PRICE_DESC: puja actual de menor a mayor / de mayor a menor
             - NAME_ASC / NAME_DESC: nombre de la carta de A a Z / de Z a A
             - NUMBER_ASC / NUMBER_DESC: número de carta ascendente / descendente (las cartas sin número van siempre al final)
+            - POPULARITY: las más vistas primero (valor por defecto). Requiere autenticación: primero van las
+              subastas de las categorías que el usuario tiene como preferidas (`/api/users/me/preferences`),
+              ordenadas por vistas, y al final todas las demás, también por vistas. Si el usuario no tiene
+              ninguna preferencia marcada, se ordena solo por vistas.
           schema:
             type: string
-            enum: [ENDING_SOON, ENDING_LATE, RECENT_FIRST, OLDEST_FIRST, PRICE_ASC, PRICE_DESC, NAME_ASC, NAME_DESC, NUMBER_ASC, NUMBER_DESC]
-            default: ENDING_SOON
+            enum: [ENDING_SOON, ENDING_LATE, RECENT_FIRST, OLDEST_FIRST, PRICE_ASC, PRICE_DESC, NAME_ASC, NAME_DESC, NUMBER_ASC, NUMBER_DESC, POPULARITY]
+            default: POPULARITY
       responses:
         '200':
           description: Listado de subastas.
@@ -1032,8 +1471,8 @@ paths:
         - Auction
       summary: Listar mis subastas
       description: |
-        Devuelve las subastas creadas por el usuario autenticado, ordenadas por fecha de fin descendente.
-        Incluye las pendientes de comenzar, en curso y finalizadas. Excluye las canceladas.
+        Devuelve las subastas creadas por el usuario autenticado, de la más recientemente creada a la más antigua.
+        Incluye las pendientes de comenzar, en curso y finalizadas.
       security:
         - bearerAuth: []
       responses:
@@ -1048,24 +1487,109 @@ paths:
         '401':
           description: No autenticado o token inválido.
 
-  /api/auction/user/favorites:
+  /api/auction/user/{id}:
     get:
       tags:
         - Auction
-      summary: Listar mis subastas favoritas
+      summary: Listar las subastas del usuarios pasado como parámetro
+      description: |
+        Devuelve las subastas creadas por el usuario pasado como parámetro, de la más recientemente creada a la más antigua.
+        Incluye las pendientes de comenzar, en curso y finalizadas.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Listado de subastas marcadas como favoritas por el usuario autenticado.
+          description: Listado de subastas del usuario (vacío si no tiene ninguna).
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/AuctionListItemResponse'
+                  $ref: '#/components/schemas/AuctionSummaryResponse'
+        '401':
+          description: No autenticado o token inválido.
+
+  /api/auction/favorites:
+    get:
+      tags:
+        - Auction
+      summary: Listar mis subastas favoritas
+      description: |
+        Devuelve las subastas marcadas como favoritas por el usuario autenticado, de la más recientemente
+        añadida a la más antigua. Incluye pendientes, en curso y finalizadas, y el `notificationMode`
+        elegido para cada una.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Listado de favoritas (vacío si no tiene ninguna).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FavoriteAuctionResponse'
         '401':
           description: No autorizado.
+
+  /api/auction/{id}/boost:
+    post:
+      tags:
+        - Auction
+      summary: Potenciar una subasta propia
+      description: |
+        Cuesta **3 €** (se descuentan del saldo) y multiplica por **100** las vistas de la subasta,
+        para que suba en el orden por popularidad (`sort=POPULARITY`). Si la subasta tenía 0 vistas,
+        se parte de 1 (queda en 100).
+
+        Reglas: solo el creador, solo subastas que no han terminado (pendientes o en curso) y una
+        única vez por subasta. Registra una transacción `AUCTION_BOOST`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: |
+            Subasta potenciada. Devuelve la transacción de wallet (no la subasta); `balanceAfter` es el saldo
+            restante. A partir de ahora la subasta sale con `boosted: true` en los listados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletTransactionResponse'
+              example:
+                id: "3f2b8c1e-5a4d-4e0b-9c1a-7d6e5f4a3b2c"
+                type: "AUCTION_BOOST"
+                amount: 3.0
+                balanceAfter: 47.0
+                description: "Potenciar subasta de Charizard ex"
+                createdAt: "2026-11-29T20:00:00"
+        '400':
+          description: La subasta no existe, no es tuya, ya terminó o ya estaba potenciada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
+        '409':
+          description: Saldo insuficiente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
 
   /api/auction/{id}:
     get:
@@ -1073,15 +1597,16 @@ paths:
         - Auction
       summary: Obtener el detalle de una subasta por su ID
       description: |
-        Endpoint público. Si se envía un token válido, la respuesta se adapta a quien consulta:
+        Requiere autenticación. La respuesta se adapta a quien consulta:
 
         | Quién consulta | `creator` | `isFavorite` |
         |---|---|---|
         | El propietario | `null` | `null` |
         | Otro usuario autenticado | datos del creador | `true` / `false` |
-        | Sin autenticar | datos del creador | `null` |
+
+        Cuando consulta un usuario que no es el propietario, la visita se registra automáticamente
+        (para el orden por popularidad). Las visitas del propietario no cuentan.
       security:
-        - {}
         - bearerAuth: []
       parameters:
         - name: id
@@ -1097,6 +1622,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuctionDetailResponse'
+        '401':
+          description: No autorizado.
         '404':
           description: Subasta no encontrada.
     patch:
@@ -1142,32 +1669,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-    delete:
-      tags:
-        - Auction
-      summary: Cancelar o eliminar una subasta
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '204':
-          description: Subasta cancelada correctamente.
-        '400':
-          description: Operación no permitida o subasta inexistente.
-        '401':
-          description: No autorizado.
 
   /api/auction/create:
     post:
       tags:
         - Auction
       summary: Crear una nueva subasta
+      description: El creador se toma del token. La carta debe existir y pertenecer al usuario autenticado.
       security:
         - bearerAuth: []
       requestBody:
@@ -1184,15 +1692,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuctionResponse'
         '400':
-          description: Datos inválidos o ya existe una subasta activa para esa carta.
+          description: Datos inválidos, la carta no existe o no te pertenece, o ya existe una subasta activa para esa carta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autorizado.
 
-  /api/auction/{id}/favorite:
+  /api/auction/{id}/favorite/{notificationMode}:
     post:
       tags:
         - Auction
       summary: Añadir subasta a favoritos
+      description: |
+        Añade la subasta a favoritos con el modo de notificación indicado.
+        Si ya estaba en favoritos, no se duplica: se actualiza su modo de notificación.
+        No se puede añadir una subasta propia.
       security:
         - bearerAuth: []
       parameters:
@@ -1202,11 +1718,54 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: notificationMode
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/NotificationMode'
       responses:
-        '204':
+        '201':
           description: Subasta añadida a favoritos.
+        '400':
+          description: La subasta no existe, es del propio usuario o `notificationMode` no es válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autorizado.
+    patch:
+      tags:
+        - Auction
+      summary: Cambiar el modo de notificación de una favorita
+      description: Cambia el modo de notificación de una subasta que ya está en favoritos del usuario.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: notificationMode
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/NotificationMode'
+      responses:
+        '204':
+          description: Modo de notificación actualizado.
+        '400':
+          description: La subasta no está en favoritos del usuario o `notificationMode` no es válido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
+
+  /api/auction/{id}/favorite:
     delete:
       tags:
         - Auction
@@ -1226,26 +1785,7 @@ paths:
         '401':
           description: No autorizado.
 
-  /api/auction/{id}/view:
-    post:
-      tags:
-        - Auction
-      summary: Registrar visualización de una subasta
-      security:
-        - {}
-        - bearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '204':
-          description: Visualización registrada.
-
-  /api/auction/{id}/bid:
+  /api/bid/{id}:
     post:
       tags:
         - Bid
@@ -1256,6 +1796,7 @@ paths:
         - name: id
           in: path
           required: true
+          description: ID de la subasta.
           schema:
             type: string
             format: uuid
@@ -1273,25 +1814,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/BidResponse'
         '400':
-          description: Importe insuficiente o subasta no activa.
+          description: Importe inferior al mínimo, subasta no activa, el creador no puede pujar o ya tienes la puja más alta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autorizado.
+        '409':
+          description: |
+            Conflicto. Dos casos:
+            - Saldo insuficiente para pujar.
+            - Puja desactualizada: alguien ha pujado igual o más mientras el usuario estaba en la pantalla.
+              El mensaje incluye el nuevo mínimo para pujar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
 
-  /api/auction/{id}/bids:
+  /api/bid/history/{id}:
     get:
       tags:
         - Bid
       summary: Obtener historial de pujas de una subasta
+      description: Devuelve las pujas de la subasta de la más reciente a la más antigua.
       parameters:
         - name: id
           in: path
           required: true
+          description: ID de la subasta.
           schema:
             type: string
             format: uuid
       responses:
         '200':
-          description: Historial de pujas ordenado.
+          description: Historial de pujas, de la más reciente a la más antigua.
           content:
             application/json:
               schema:
@@ -1299,16 +1856,49 @@ paths:
                 items:
                   $ref: '#/components/schemas/AuctionHistoryResponse'
 
-  /api/bids/my-history:
+  /api/bid/user/my-bids:
     get:
       tags:
         - Bid
-      summary: Obtener historial de subastas en las que ha pujado el usuario autenticado
+      summary: Obtener el historial de pujas del usuario autenticado
+      description: |
+        Devuelve una entrada por cada puja del usuario, de la más reciente a la más antigua.
+        Una misma subasta puede aparecer varias veces si el usuario pujó en ella más de una vez.
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Listado de participaciones del usuario.
+          description: Listado de pujas del usuario (vacío si no ha pujado).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BidderHistoryResponse'
+        '401':
+          description: No autorizado.
+
+  /api/bid/user/{id}:
+    get:
+      tags:
+        - Bid
+      summary: Obtener el historial de pujas del usuario con identificador pasado como parámetro
+      description: |
+        Devuelve una entrada por cada puja del usuario, de la más reciente a la más antigua.
+        Una misma subasta puede aparecer varias veces si el usuario pujó en ella más de una vez.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID del usuario.
+          schema:
+            type: string
+            format: uuid
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Listado de pujas del usuario (vacío si no ha pujado).
           content:
             application/json:
               schema:
@@ -1331,26 +1921,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/CatalogResponse'
 
-  /api/card/all:
-    get:
-      tags:
-        - Card
-      summary: Listar todas las cartas registradas
-      responses:
-        '200':
-          description: Listado completo de cartas.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CardResponse'
-
   /api/card/user/my-cards:
     get:
       tags:
         - Card
       summary: Listar las cartas del usuario autenticado
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Resumen de cartas del propietario.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CardSummaryResponse'
+        '401':
+          description: No autorizado.
+  
+  /api/card/user/{id}:
+    get:
+      tags:
+        - Card
+      summary: Listar las cartas del usuario cuyo id se pasa como parámetro
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       security:
         - bearerAuth: []
       responses:
@@ -1389,6 +1990,9 @@ paths:
                   type: string
                   format: binary
                   description: Archivo de la imagen de la carta.
+            encoding:
+              data:
+                contentType: application/json
       responses:
         '201':
           description: Carta creada exitosamente.
@@ -1398,6 +2002,10 @@ paths:
                 $ref: '#/components/schemas/CardResponse'
         '400':
           description: Datos inválidos o combinación categoría/colección no permitida en el catálogo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autorizado.
 
@@ -1420,12 +2028,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CardDetailResponse'
-        '404':
-          description: Carta no encontrada.
+        '400':
+          description: La carta no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     put:
       tags:
         - Card
       summary: Editar una carta existente
+      description: Solo se actualizan los campos enviados; la imagen es opcional.
       security:
         - bearerAuth: []
       parameters:
@@ -1441,6 +2054,8 @@ paths:
           multipart/form-data:
             schema:
               type: object
+              required:
+                - data
               properties:
                 data:
                   $ref: '#/components/schemas/UpdateCardRequest'
@@ -1448,6 +2063,9 @@ paths:
                   type: string
                   format: binary
                   description: Nueva imagen opcional de la carta.
+            encoding:
+              data:
+                contentType: application/json
       responses:
         '200':
           description: Carta actualizada correctamente.
@@ -1456,7 +2074,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/CardResponse'
         '400':
-          description: Datos inválidos o el usuario no es el propietario.
+          description: Datos inválidos, la carta no existe o el usuario no es el propietario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autorizado.
     delete:
@@ -1477,5 +2099,592 @@ paths:
           description: Carta eliminada correctamente.
         '400':
           description: No se puede eliminar (por ejemplo, tiene subasta activa o no eres el propietario).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autorizado.
+  
+  /api/social/{id}/follow:
+    post:
+      tags:
+        - Social
+      summary: Seguir a un usuario
+      description: Sigue a un usuario. Es idempotente y devuelve 201 aunque ya se siguiera.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Usuario seguido correctamente.
+        '401':
+          description: No autorizado.
+    delete:
+      tags:
+        - Social
+      summary: Dejar de seguir a un usuario
+      description: Deja de seguir a un usuario. Es idempotente.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Se dejó de seguir al usuario correctamente.
+        '401':
+          description: No autorizado.
+
+  /api/social/me/following:
+    get:
+      tags:
+        - Social
+      summary: Listar usuarios a los que sigo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Listado paginado de usuarios seguidos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FollowListItemResponse'
+        '401':
+          description: No autorizado.
+
+  /api/social/me/followers:
+    get:
+      tags:
+        - Social
+      summary: Listar usuarios que me siguen
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Listado paginado de seguidores.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FollowListItemResponse'
+        '401':
+          description: No autorizado.
+
+  /api/social/me/following/auctions:
+    get:
+      tags:
+        - Social
+      summary: Listar subastas activas o próximas de usuarios seguidos
+      description: Subastas activas o próximas de los usuarios que sigues, filtrables opcionalmente por `status` (`UPCOMING` o `IN_PROGRESS`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [UPCOMING, IN_PROGRESS]
+      responses:
+        '200':
+          description: Listado de subastas de usuarios seguidos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuctionListItemResponse'
+        '401':
+          description: No autorizado.
+
+  /api/social/{id}/following:
+    get:
+      tags:
+        - Social
+      summary: Listar usuarios a los que sigue otro usuario
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Listado paginado de usuarios seguidos por el usuario indicado.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FollowListItemResponse'
+        '401':
+          description: No autorizado.
+
+  /api/social/{id}/followers:
+    get:
+      tags:
+        - Social
+      summary: Listar seguidores de otro usuario
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Listado paginado de seguidores del usuario indicado.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FollowListItemResponse'
+        '401':
+          description: No autorizado.
+
+  /api/social/{id}/follow-stats:
+    get:
+      tags:
+        - Social
+      summary: Obtener contadores sociales de un perfil
+      description: Contadores sociales de un perfil y si el usuario autenticado lo sigue.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Estadísticas sociales del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowStatsResponse'
+        '401':
+          description: No autorizado.
+        '404':
+          description: Usuario no encontrado.
+  
+  /api/social/me/follow-stats:
+    get:
+      tags:
+        - Social
+      summary: Obtener mis contadores sociales
+      description: Devuelve el número de seguidores y seguidos del usuario autenticado (`following` siempre será `false`).
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Estadísticas sociales del usuario autenticado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowStatsResponse'
+        '401':
+          description: No autorizado.
+        '404':
+          description: Usuario no encontrado.
+
+  /api/payment-card:
+    get:
+      tags:
+        - PaymentCard
+      summary: Obtener mi tarjeta
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Tarjeta enmascarada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCardResponse'
+        '401':
+          description: No autorizado.
+        '404':
+          description: El usuario no tiene tarjeta registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
+    post:
+      tags:
+        - PaymentCard
+      summary: Registrar mi tarjeta
+      description: Cada usuario solo puede tener una tarjeta.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentCardRequest'
+      responses:
+        '201':
+          description: Tarjeta registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCardResponse'
+        '400':
+          description: Datos inválidos (número, CVV, fecha o tarjeta caducada).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
+        '401':
+          description: No autorizado.
+        '409':
+          description: El usuario ya tiene una tarjeta registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
+    put:
+      tags:
+        - PaymentCard
+      summary: Editar mi tarjeta
+      description: Como no se guarda el número ni el CVV, hay que enviar todos los datos de nuevo.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentCardRequest'
+      responses:
+        '200':
+          description: Tarjeta actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCardResponse'
+        '400':
+          description: Datos inválidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
+        '401':
+          description: No autorizado.
+        '404':
+          description: El usuario no tiene tarjeta registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
+    delete:
+      tags:
+        - PaymentCard
+      summary: Borrar mi tarjeta
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Tarjeta borrada.
+        '401':
+          description: No autorizado.
+        '404':
+          description: El usuario no tiene tarjeta registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
+
+  /api/wallet/balance:
+    get:
+      tags:
+        - Wallet
+      summary: Consultar mi saldo
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Saldo actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceResponse'
+        '401':
+          description: No autorizado.
+
+  /api/wallet/held:
+    get:
+      tags:
+        - Wallet
+      summary: Consultar mi dinero retenido
+      description: |
+        Dinero retenido por las pujas en las que vas ganando en subastas en curso.
+        Ese importe ya no forma parte de `balance` (saldo disponible). Se libera como
+        BID_REFUND si te superan, o se confirma como AUCTION_PURCHASE si ganas la subasta.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Total retenido y desglose por subasta (total 0 y lista vacía si no hay nada retenido).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeldBalanceResponse'
+        '401':
+          description: No autorizado.
+
+  /api/wallet/top-up:
+    post:
+      tags:
+        - Wallet
+      summary: Recargar saldo
+      description: Requiere tener una tarjeta registrada. El cobro es simulado.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopUpRequest'
+      responses:
+        '201':
+          description: Recarga realizada. Devuelve el movimiento creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletTransactionResponse'
+        '400':
+          description: Importe no válido (menor o igual que 0, o superior a 1000 €).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
+        '404':
+          description: El usuario no tiene tarjeta registrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleErrorResponse'
+
+  /api/wallet/transactions:
+    get:
+      tags:
+        - Wallet
+      summary: Historial de movimientos de saldo
+      description: Ordenado del más reciente al más antiguo.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Listado de movimientos (vacío si no hay ninguno).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WalletTransactionResponse'
+        '401':
+          description: No autorizado.
+
+  /api/devices:
+    post:
+      tags:
+        - Device
+      summary: Registrar o refrescar el token FCM del dispositivo
+      description: |
+        Registra el token de notificaciones push (FCM) del dispositivo del usuario autenticado.
+        Llamar tras el login y cada vez que Firebase renueve el token. Es idempotente.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDeviceRequest'
+      responses:
+        '204':
+          description: Dispositivo registrado.
+        '400':
+          description: Token vacío, demasiado largo o plataforma no válida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autorizado.
+    delete:
+      tags:
+        - Device
+      summary: Eliminar el token FCM del dispositivo
+      description: |
+        Llamar en el logout para dejar de recibir las notificaciones de este usuario en ese móvil.
+        Es idempotente.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: token
+          in: query
+          required: true
+          description: Token FCM a eliminar.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Token eliminado.
+        '401':
+          description: No autorizado.
+
+  /api/devices/test-push:
+    post:
+      tags:
+        - Device
+      summary: "[SOLO DESARROLLO] Enviar una push de prueba"
+      description: |
+        Manda una notificación push de prueba a los dispositivos del propio usuario.
+        Solo existe si está activada la propiedad `bestbidder.push.test-endpoint-enabled=true`
+        (variable de entorno `PUSH_TEST_ENDPOINT=true`); en caso contrario el endpoint no está disponible.
+      security:
+        - bearerAuth: []
+      responses:
+        '202':
+          description: Push de prueba encolada.
+        '401':
+          description: No autorizado.
+
+  /api/stream:
+    get:
+      tags:
+        - Stream
+      summary: Abrir el canal de eventos en tiempo real (SSE)
+      description: |
+        Abre un stream Server-Sent Events del usuario autenticado. Recibe los eventos dirigidos a todos
+        los usuarios más los dirigidos solo a este usuario. El token solo se valida al conectar.
+        La respuesta incluye `Cache-Control: no-cache` y `X-Accel-Buffering: no`.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Stream abierto.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          description: No autorizado.
+
+  /api/dev/scheduler/start:
+    post:
+      tags:
+        - Dev
+      summary: "[SOLO DESARROLLO] Ejecutar el inicio de subastas pendientes"
+      description: |
+        Dispara manualmente el caso de uso que inicia las subastas pendientes.
+        Solo disponible cuando el perfil activo NO es `prod`.
+      parameters:
+        - name: at
+          in: query
+          required: false
+          description: Instante a simular (por defecto, ahora).
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Ejecutado.
+
+  /api/dev/scheduler/close:
+    post:
+      tags:
+        - Dev
+      summary: "[SOLO DESARROLLO] Ejecutar el cierre de subastas expiradas"
+      description: |
+        Dispara manualmente el caso de uso que cierra las subastas expiradas.
+        Solo disponible cuando el perfil activo NO es `prod`.
+      parameters:
+        - name: at
+          in: query
+          required: false
+          description: Instante a simular (por defecto, ahora).
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Ejecutado.

@@ -39,6 +39,15 @@ class AuctionEntity(
     val endsAt: Instant,
     @Column(name = "view_count", nullable = false, updatable = false)
     val viewCount: Long = 0,
+    @Column(
+        name = "boosted",
+        nullable = false,
+        updatable = false,
+        columnDefinition = "boolean not null default false",
+    )
+    val boosted: Boolean = false,
+    @Column(name = "created_at", nullable = false, updatable = false)
+    val createdAt: Instant = Instant.now(),
 ) {
     fun toDomain(): Auction {
         return Auction(

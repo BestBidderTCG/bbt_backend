@@ -13,6 +13,7 @@ import java.time.Instant
 import java.util.UUID
 
 @Repository
+@Suppress("TooManyFunctions")
 class AuctionRepositoryAdapter(
     private val jpaAuctionRepository: JpaAuctionRepository,
     private val jpaUserRepository: JpaUserRepository,
@@ -40,7 +41,10 @@ class AuctionRepositoryAdapter(
         return jpaAuctionRepository.findByIdForUpdate(id)?.toDomain()
     }
 
-    override fun getAllSummaries(sort: AuctionSort): List<AuctionListItem> {
+    override fun getAllSummaries(
+        sort: AuctionSort,
+        preferredCategories: List<String>,
+    ): List<AuctionListItem> {
         val now = Instant.now()
         val rows =
             when (sort) {
@@ -54,7 +58,12 @@ class AuctionRepositoryAdapter(
                 AuctionSort.NAME_DESC -> jpaAuctionRepository.findSummariesNameDesc(now)
                 AuctionSort.NUMBER_ASC -> jpaAuctionRepository.findSummariesNumberAsc(now)
                 AuctionSort.NUMBER_DESC -> jpaAuctionRepository.findSummariesNumberDesc(now)
-                AuctionSort.POPULARITY -> jpaAuctionRepository.findSummariesPopulariry(now)
+                AuctionSort.POPULARITY ->
+                    if (preferredCategories.isEmpty()) {
+                        jpaAuctionRepository.findSummariesPopulariry(now)
+                    } else {
+                        jpaAuctionRepository.findSummariesPopularityForPreferences(now, preferredCategories)
+                    }
             }
         return rows.map { it.toSummary(now) }
     }
@@ -82,6 +91,13 @@ class AuctionRepositoryAdapter(
 
     override fun hasActiveAuctionsAsCreator(userId: UUID): Boolean {
         return jpaAuctionRepository.existsActiveOrUpcomingByCreator(userId)
+    }
+
+    override fun multiplyViewCount(
+        id: UUID,
+        factor: Long,
+    ) {
+        jpaAuctionRepository.multiplyViewCount(id, factor)
     }
 
     override fun save(auction: Auction): Auction {

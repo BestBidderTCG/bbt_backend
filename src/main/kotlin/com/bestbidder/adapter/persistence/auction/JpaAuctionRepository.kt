@@ -12,13 +12,14 @@ import java.util.UUID
 private const val SUMMARY_SELECT = """
     SELECT new com.bestbidder.adapter.persistence.auction.AuctionListItemRow(
         a.id, c.name, c.image, COALESCE(MAX(b.amount), a.minPrize),
-        a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num, a.viewCount
+        a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num, a.viewCount, a.boosted
     )
     FROM AuctionEntity a
     JOIN a.card c
     LEFT JOIN BidEntity b ON b.auction = a
     WHERE a.endsAt > :now
-    GROUP BY a.id, c.name, c.image, a.minPrize, a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num
+    GROUP BY a.id, c.name, c.image, a.minPrize, a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num,
+             a.viewCount, a.boosted
 """
 
 @Suppress("TooManyFunctions")
@@ -76,6 +77,19 @@ interface JpaAuctionRepository : JpaRepository<AuctionEntity, UUID> {
     @Query("$SUMMARY_SELECT ORDER BY a.viewCount DESC NULLS LAST, a.endsAt ASC")
     fun findSummariesPopulariry(
         @Param("now") now: Instant,
+    ): List<AuctionListItemRow>
+
+    /**
+     * Popularidad con preferencias: primero las categorías preferidas (por vistas) y al final las demás (por vistas).
+     */
+    @Query(
+        "$SUMMARY_SELECT ORDER BY " +
+            "CASE WHEN c.category IN :preferred THEN 0 ELSE 1 END ASC, " +
+            "a.viewCount DESC, a.endsAt ASC",
+    )
+    fun findSummariesPopularityForPreferences(
+        @Param("now") now: Instant,
+        @Param("preferred") preferred: List<String>,
     ): List<AuctionListItemRow>
 
     @Query(
@@ -139,13 +153,13 @@ interface JpaAuctionRepository : JpaRepository<AuctionEntity, UUID> {
         a.startedAt,
         a.endsAt,
         (SELECT b2.bidder.username FROM BidEntity b2
-         WHERE b2.auction = a
-           AND b2.amount = (SELECT MAX(b3.amount) FROM BidEntity b3 WHERE b3.auction = a))
+        WHERE b2.auction = a
+        AND b2.amount = (SELECT MAX(b3.amount) FROM BidEntity b3 WHERE b3.auction = a))
         )
         FROM AuctionEntity a
         JOIN a.card c
         WHERE a.creator.id = :userId
-        ORDER BY a.endsAt DESC
+        ORDER BY a.createdAt DESC
         """,
     )
     fun findUserAuction(
@@ -202,5 +216,19 @@ interface JpaAuctionRepository : JpaRepository<AuctionEntity, UUID> {
     @Query("UPDATE AuctionEntity a SET a.viewCount = a.viewCount + 1 WHERE a.id = :id")
     fun incrementViewCount(
         @Param("id") id: UUID,
+    ): Int
+
+    @Modifying
+    @Query(
+        """
+        UPDATE AuctionEntity a
+        SET a.viewCount = (CASE WHEN a.viewCount < 1 THEN 1 ELSE a.viewCount END) * :factor,
+            a.boosted = TRUE
+        WHERE a.id = :id
+        """,
+    )
+    fun multiplyViewCount(
+        @Param("id") id: UUID,
+        @Param("factor") factor: Long,
     ): Int
 }

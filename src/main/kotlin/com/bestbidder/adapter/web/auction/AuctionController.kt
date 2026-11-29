@@ -137,6 +137,17 @@ class AuctionController(
     }
 
     /**
+     * Recupera el listado de mis subastas.
+     */
+    @GetMapping("/user/{id}")
+    fun getMyAuctions(
+        @PathVariable id: UUID,
+    ): ResponseEntity<List<AuctionSummaryResponse>> {
+        val auctions = getAuctionUseCase.getUserAuctions(id).map { AuctionSummaryResponse.fromDomain(it) }
+        return ResponseEntity.ok(auctions)
+    }
+
+    /**
      * Añade una subasta a la lista de favoritas del usuario autenticado con el modo de notificación indicado.
      * Si ya era favorita, actualiza su modo de notificación.
      */

@@ -1480,6 +1480,35 @@ paths:
         '401':
           description: No autenticado o token inválido.
 
+  /api/auction/user/{id}:
+    get:
+      tags:
+        - Auction
+      summary: Listar las subastas del usuarios pasado como parámetro
+      description: |
+        Devuelve las subastas creadas por el usuario pasado como parámetro, de la más recientemente creada a la más antigua.
+        Incluye las pendientes de comenzar, en curso y finalizadas.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Listado de subastas del usuario (vacío si no tiene ninguna).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuctionSummaryResponse'
+        '401':
+          description: No autenticado o token inválido.
+
   /api/auction/favorites:
     get:
       tags:

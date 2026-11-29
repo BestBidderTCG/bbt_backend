@@ -74,4 +74,18 @@ class BidController(
                 .map { BidderHistoryResponse.fromDomain(it) }
         return ResponseEntity.ok(bids)
     }
+
+    /**
+     * Recupera el historial de pujas del usuario autenticado.
+     */
+    @GetMapping("/user/{id}")
+    fun getMyBids(
+        @PathVariable id: UUID,
+    ): ResponseEntity<List<BidderHistoryResponse>> {
+        val bids =
+            getBidsUseCase
+                .byBidder(id)
+                .map { BidderHistoryResponse.fromDomain(it) }
+        return ResponseEntity.ok(bids)
+    }
 }

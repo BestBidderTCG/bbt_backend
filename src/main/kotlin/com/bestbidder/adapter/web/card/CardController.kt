@@ -140,32 +140,32 @@ class CardController(
         @RequestPart("image", required = false) imageFile: MultipartFile?,
     ): ResponseEntity<Card> {
         val request = objectMapper.readValue(dataJson, UpdateCardRequest::class.java)
+        val jsonNode = objectMapper.readTree(dataJson)
 
         val existingCard =
             getCardUseCase.getById(id)
                 ?: throw IllegalArgumentException("Carta no existe")
 
-        if (request.category != null) {
-            require(CardCatalog.isValid(request.category, request.collection ?: existingCard.collection)) {
-                "La categoría o colección enviada no es válida"
-            }
+        val updatedCategory = request.category ?: existingCard.category
+        val updatedCollection =
+            if (jsonNode.has("collection")) request.collection else existingCard.collection
+
+        require(CardCatalog.isValid(updatedCategory, updatedCollection)) {
+            "La categoría o colección enviada no es válida"
         }
 
         val imageUrl =
-            if (imageFile != null) {
-                fileStoragePort.store(imageFile, id)
-            } else {
-                existingCard.image
-            }
+            if (imageFile != null) fileStoragePort.store(imageFile, id) else existingCard.image
 
         val updatedData =
             existingCard.copy(
                 name = request.name ?: existingCard.name,
-                category = request.category ?: existingCard.category,
-                collection = request.collection ?: existingCard.collection,
-                num = request.num ?: existingCard.num,
+                category = updatedCategory,
+                collection = updatedCollection,
+                num = if (jsonNode.has("num")) request.num else existingCard.num,
                 state = request.state ?: existingCard.state,
-                description = request.description ?: existingCard.description,
+                description =
+                    if (jsonNode.has("description")) request.description else existingCard.description,
                 image = imageUrl,
             )
 

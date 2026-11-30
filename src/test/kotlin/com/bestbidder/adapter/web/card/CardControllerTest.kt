@@ -1,7 +1,6 @@
 package com.bestbidder.adapter.web.card
 
 import com.bestbidder.adapter.web.card.dto.CreateCardRequest
-import com.bestbidder.adapter.web.card.dto.UpdateCardRequest
 import com.bestbidder.adapter.web.exception.GlobalExceptionHandler
 import com.bestbidder.domain.card.Card
 import com.bestbidder.domain.card.CardState
@@ -12,11 +11,14 @@ import com.bestbidder.usecase.card.GetCardUseCase
 import com.bestbidder.usecase.card.UpdateCardUseCase
 import com.bestbidder.usecase.port.FileStoragePort
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.any
 import org.mockito.Mockito.eq
+import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -62,6 +64,29 @@ class CardControllerTest {
     private val userId = UUID.randomUUID()
     private val cardId = UUID.randomUUID()
 
+    private val existingCard =
+        Card(
+            id = cardId,
+            ownerId = userId,
+            name = "Rayquaza Original",
+            image = "/uploads/old-image.png",
+            category = "Pokémon",
+            collection = "Evoluciones de Paldea",
+            num = 107,
+            state = CardState.NEW,
+            description = "Descripción vieja",
+        )
+
+    @BeforeEach
+    fun setUp() {
+        setAuthenticatedUser(userId, "user4")
+    }
+
+    @AfterEach
+    fun tearDown() {
+        SecurityContextHolder.clearContext()
+    }
+
     private fun setAuthenticatedUser(
         userId: UUID,
         username: String,
@@ -71,6 +96,30 @@ class CardControllerTest {
         SecurityContextHolder.getContext().authentication = auth
     }
 
+    private fun authToken() =
+        UsernamePasswordAuthenticationToken(
+            AuthenticatedUser(userId, "user4"),
+            null,
+            emptyList(),
+        )
+
+    private fun jsonPart(json: String) = MockMultipartFile("data", "", "application/json", json.toByteArray())
+
+    private fun imagePart(
+        fileName: String = "new-rayquaza.png",
+        content: String = "fake-new-image-bytes",
+    ) = MockMultipartFile("image", fileName, "image/png", content.toByteArray())
+
+    /** Construye una petición PUT multipart con las partes indicadas. */
+    private fun putMultipart(vararg parts: MockMultipartFile) =
+        multipart("/api/card/{id}", cardId)
+            .apply { parts.forEach { file(it) } }
+            .with { req ->
+                req.method = "PUT"
+                req
+            }
+            .principal(authToken())
+
     @Nested
     @DisplayName("POST /api/card/create")
     inner class CreateCardTests {
@@ -78,9 +127,6 @@ class CardControllerTest {
         @DisplayName("Debe retornar 201 Created al crear una carta de forma exitosa")
         @Suppress("LongMethod")
         fun `should return 201 Created when card creation is successful`() {
-            setAuthenticatedUser(userId, "user4")
-
-            // DTO de la imagen que va a aparte
             val request =
                 CreateCardRequest(
                     name = "Rayquaza Gold Star",
@@ -90,18 +136,8 @@ class CardControllerTest {
                     state = CardState.NEW,
                     description = "Recién graduada PSA 10",
                 )
-
-            // Simular la subida
-            val mockFile =
-                MockMultipartFile(
-                    "image",
-                    "rayquaza.png",
-                    "image/png",
-                    "fake-image-bytes".toByteArray(),
-                )
             val mockImageUrl = "/uploads/rayquaza.png"
 
-            // Simular lo que devuelve el caso de uso y el FileStorage
             `when`(fileStoragePort.store(any(), any())).thenReturn(mockImageUrl)
 
             val createdCard =
@@ -131,26 +167,11 @@ class CardControllerTest {
                 ),
             ).thenReturn(createdCard)
 
-            // petición multipart
-            val dataPart =
-                MockMultipartFile(
-                    "data",
-                    "",
-                    "application/json",
-                    objectMapper.writeValueAsBytes(request),
-                )
-
             mockMvc.perform(
                 multipart("/api/card/create")
-                    .file(dataPart)
-                    .file(mockFile)
-                    .principal(
-                        UsernamePasswordAuthenticationToken(
-                            AuthenticatedUser(userId, "user4"),
-                            null,
-                            emptyList(),
-                        ),
-                    ),
+                    .file(jsonPart(objectMapper.writeValueAsString(request)))
+                    .file(imagePart("rayquaza.png", "fake-image-bytes"))
+                    .principal(authToken()),
             )
                 .andExpect(status().isCreated)
                 .andExpect(jsonPath("$.id").value(cardId.toString()))
@@ -169,111 +190,181 @@ class CardControllerTest {
                 description = eq(request.description),
             )
         }
+
+        @Test
+        @DisplayName("Debe retornar 400 si la colección no pertenece a la categoría")
+        fun `should return 400 when category and collection do not match`() {
+            val request =
+                CreateCardRequest(
+                    name = "Carta inválida",
+                    category = "Pokémon",
+                    collection = "Colección inventada",
+                    num = 1,
+                    state = CardState.NEW,
+                    description = null,
+                )
+
+            mockMvc.perform(
+                multipart("/api/card/create")
+                    .file(jsonPart(objectMapper.writeValueAsString(request)))
+                    .file(imagePart())
+                    .principal(authToken()),
+            )
+                .andExpect(status().isBadRequest)
+
+            verify(fileStoragePort, never()).store(any(), any())
+        }
     }
 
     @Nested
     @DisplayName("GET Endpoints")
     inner class GetCardTests {
         @Test
-        @DisplayName("GET /api/card/all - Debe retornar 200 OK con todas las cartas")
-        fun `should return 200 OK with all cards`() {
-            val card =
-                Card(
-                    id = cardId,
-                    ownerId = userId,
-                    name = "Charizard 1st Edition",
-                    image = "charizard.png",
-                    category = "Pokémon",
-                    state = CardState.NEW,
-                )
+        @DisplayName("GET /api/card/catalog - Debe retornar 200 OK con el catálogo")
+        fun `should return 200 OK with catalog`() {
+            mockMvc.perform(get("/api/card/catalog"))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$['Pokémon']").isArray)
+        }
 
-            `when`(getCardUseCase.getAll()).thenReturn(listOf(card))
+        @Test
+        @DisplayName("GET /api/card/{id} - Debe retornar 200 OK con el detalle de la carta")
+        fun `should return 200 OK with card detail`() {
+            `when`(getCardUseCase.getById(cardId)).thenReturn(existingCard)
 
-            mockMvc.perform(get("/api/card/all"))
+            mockMvc.perform(get("/api/card/{id}", cardId))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.name").value("Rayquaza Original"))
+        }
+
+        @Test
+        @DisplayName("GET /api/card/{id} - Debe retornar 400 si la carta no existe")
+        fun `should return 400 when card does not exist`() {
+            `when`(getCardUseCase.getById(cardId)).thenReturn(null)
+
+            mockMvc.perform(get("/api/card/{id}", cardId))
+                .andExpect(status().isBadRequest)
+        }
+
+        @Test
+        @DisplayName("GET /api/card/user/{id} - Debe retornar 200 OK con las cartas del usuario")
+        fun `should return 200 OK with cards of a user`() {
+            `when`(getCardUseCase.getByOwner(userId)).thenReturn(listOf(existingCard))
+
+            mockMvc.perform(get("/api/card/user/{id}", userId))
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].name").value("Charizard 1st Edition"))
+                .andExpect(jsonPath("$[0].name").value("Rayquaza Original"))
         }
     }
 
     @Nested
     @DisplayName("PUT /api/card/{id}")
     inner class UpdateCardTests {
-        @Test
-        @DisplayName("Debe retornar 200 OK al editar una carta correctamente")
-        @Suppress("LongMethod")
-        fun `should return 200 OK when update is successful`() {
-            setAuthenticatedUser(userId, "user4")
-
-            val request =
-                UpdateCardRequest(
-                    name = "Rayquaza Editado",
-                    state = CardState.LIGHT_PLAYED,
-                )
-
-            val existingCard =
-                Card(
-                    id = cardId,
-                    ownerId = userId,
-                    name = "Rayquaza Original",
-                    image = "/uploads/old-image.png",
-                    category = "Pokémon",
-                    collection = "Evoluciones de Paldea",
-                    num = 107,
-                    state = CardState.NEW,
-                    description = "Descripción vieja",
-                )
-
-            val mockFile =
-                MockMultipartFile(
-                    "image",
-                    "new-rayquaza.png",
-                    "image/png",
-                    "fake-new-image-bytes".toByteArray(),
-                )
-            val newImageUrl = "/uploads/new-rayquaza.png"
-
+        @BeforeEach
+        fun mockExistingCard() {
             `when`(getCardUseCase.getById(cardId)).thenReturn(existingCard)
+            // El caso de uso devuelve la carta que recibe, así comprobamos lo que construye el controlador
+            `when`(updateCardUseCase.execute(any(), any(), any())).thenAnswer { it.arguments[2] as Card }
+        }
+
+        @Test
+        @DisplayName("Campos omitidos mantienen el valor existente")
+        fun `omitted fields keep existing values`() {
+            mockMvc.perform(putMultipart(jsonPart("""{"name":"Nuevo nombre"}""")))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.name").value("Nuevo nombre"))
+                .andExpect(jsonPath("$.category").value("Pokémon"))
+                .andExpect(jsonPath("$.collection").value("Evoluciones de Paldea"))
+                .andExpect(jsonPath("$.num").value(107))
+                .andExpect(jsonPath("$.state").value(CardState.NEW.name))
+                .andExpect(jsonPath("$.description").value("Descripción vieja"))
+                .andExpect(jsonPath("$.image").value("/uploads/old-image.png"))
+
+            verify(fileStoragePort, never()).store(any(), any())
+        }
+
+        @Test
+        @DisplayName("Campo con valor actualiza solo ese campo")
+        fun `provided value updates only that field`() {
+            mockMvc.perform(putMultipart(jsonPart("""{"state":"${CardState.LIGHT_PLAYED.name}"}""")))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.state").value(CardState.LIGHT_PLAYED.name))
+                .andExpect(jsonPath("$.name").value("Rayquaza Original"))
+                .andExpect(jsonPath("$.num").value(107))
+        }
+
+        @Test
+        @DisplayName("num null explícito lo borra y el resto se mantiene")
+        fun `explicit null clears num and keeps the rest`() {
+            mockMvc.perform(putMultipart(jsonPart("""{"num":null,"description":"feito"}""")))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.num").doesNotExist())
+                .andExpect(jsonPath("$.description").value("feito"))
+                .andExpect(jsonPath("$.collection").value("Evoluciones de Paldea"))
+                .andExpect(jsonPath("$.name").value("Rayquaza Original"))
+        }
+
+        @Test
+        @DisplayName("description null explícito la borra")
+        fun `explicit null clears description`() {
+            mockMvc.perform(putMultipart(jsonPart("""{"description":null}""")))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.description").doesNotExist())
+                .andExpect(jsonPath("$.num").value(107))
+        }
+
+        @Test
+        @DisplayName("collection null explícito la borra cuando la categoría lo permite")
+        fun `explicit null clears collection`() {
+            mockMvc.perform(putMultipart(jsonPart("""{"collection":null}""")))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.collection").doesNotExist())
+                .andExpect(jsonPath("$.category").value("Pokémon"))
+        }
+
+        @Test
+        @DisplayName("Colección que no pertenece a la categoría existente devuelve 400")
+        fun `invalid collection for existing category returns 400`() {
+            mockMvc.perform(putMultipart(jsonPart("""{"collection":"Colección inventada"}""")))
+                .andExpect(status().isBadRequest)
+
+            verify(updateCardUseCase, never()).execute(any(), any(), any())
+        }
+
+        @Test
+        @DisplayName("Categoría inexistente devuelve 400")
+        fun `invalid category returns 400`() {
+            mockMvc.perform(putMultipart(jsonPart("""{"category":"Categoría inventada"}""")))
+                .andExpect(status().isBadRequest)
+
+            verify(updateCardUseCase, never()).execute(any(), any(), any())
+        }
+
+        @Test
+        @DisplayName("Si se envía imagen se guarda y se actualiza la URL")
+        fun `new image replaces image url`() {
+            val newImageUrl = "/uploads/new-rayquaza.png"
             `when`(fileStoragePort.store(any(), eq(cardId))).thenReturn(newImageUrl)
 
-            val updatedCard =
-                existingCard.copy(
-                    name = request.name!!,
-                    state = request.state!!,
-                    image = newImageUrl,
-                )
-
-            `when`(updateCardUseCase.execute(any(), any(), any())).thenReturn(updatedCard)
-
-            val dataPart =
-                MockMultipartFile(
-                    "data",
-                    "",
-                    "application/json",
-                    objectMapper.writeValueAsBytes(request),
-                )
-
-            mockMvc.perform(
-                multipart("/api/card/{id}", cardId)
-                    .file(dataPart)
-                    .file(mockFile)
-                    .with { req ->
-                        req.method = "PUT"
-                        req
-                    }
-                    .principal(
-                        UsernamePasswordAuthenticationToken(
-                            AuthenticatedUser(userId, "user4"),
-                            null,
-                            emptyList(),
-                        ),
-                    ),
-            )
+            mockMvc.perform(putMultipart(jsonPart("""{"name":"Rayquaza Editado"}"""), imagePart()))
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.name").value("Rayquaza Editado"))
                 .andExpect(jsonPath("$.image").value(newImageUrl))
 
+            verify(fileStoragePort, times(1)).store(any(), eq(cardId))
             verify(updateCardUseCase, times(1)).execute(eq(cardId), eq(userId), any())
+        }
+
+        @Test
+        @DisplayName("Carta inexistente devuelve 400 y no actualiza nada")
+        fun `unknown card returns 400`() {
+            `when`(getCardUseCase.getById(cardId)).thenReturn(null)
+
+            mockMvc.perform(putMultipart(jsonPart("""{"name":"Nuevo nombre"}""")))
+                .andExpect(status().isBadRequest)
+
+            verify(updateCardUseCase, never()).execute(any(), any(), any())
         }
     }
 
@@ -283,17 +374,9 @@ class CardControllerTest {
         @Test
         @DisplayName("Debe retornar 204 No Content al borrar una carta")
         fun `should return 204 No Content when delete is successful`() {
-            setAuthenticatedUser(userId, "user4")
-
             mockMvc.perform(
                 delete("/api/card/{id}", cardId)
-                    .principal(
-                        UsernamePasswordAuthenticationToken(
-                            AuthenticatedUser(userId, "user4"),
-                            null,
-                            emptyList(),
-                        ),
-                    ),
+                    .principal(authToken()),
             )
                 .andExpect(status().isNoContent)
 

@@ -1,24 +1,148 @@
 package com.bestbidder.infrastructure.config
 
+import com.bestbidder.adapter.persistence.auction.AuctionEntity
+import com.bestbidder.adapter.persistence.auction.JpaAuctionRepository
 import com.bestbidder.adapter.persistence.card.CardEntity
 import com.bestbidder.adapter.persistence.card.JpaCardRepository
+import com.bestbidder.adapter.persistence.paymentcard.PaymentCardEntity
 import com.bestbidder.adapter.persistence.user.JpaUserRepository
 import com.bestbidder.adapter.persistence.user.UserEntity
 import com.bestbidder.domain.card.CardState
 import org.springframework.boot.CommandLineRunner
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.crypto.password.PasswordEncoder
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 private const val CLOUDINARY_BASE = "https://res.cloudinary.com/ee6azugw/image/upload/bestbidder"
+private const val INITIAL_BALANCE = 1000.0
+private const val CARD_EXPIRY_YEAR = 2030
+private const val CARD_EXPIRY_MONTH = 12
 
 @Configuration
 class DataInitializer(
     private val userRepository: JpaUserRepository,
     private val cardRepository: JpaCardRepository,
+    private val auctionRepository: JpaAuctionRepository,
     private val passwordEncoder: PasswordEncoder,
 ) : CommandLineRunner {
     private fun cardImageUrl(id: String): String = "$CLOUDINARY_BASE/$id.jpg"
+
+    @Suppress("LongParameterList")
+    private fun auction(
+        creator: UserEntity,
+        card: CardEntity,
+        description: String,
+        minPrize: Double,
+        startedAt: Instant,
+        durationInDays: Int,
+        viewCount: Long,
+    ) = AuctionEntity(
+        creator = creator,
+        card = card,
+        description = description,
+        minPrize = minPrize,
+        startedAt = startedAt,
+        durationInDays = durationInDays,
+        endsAt = startedAt.plus(durationInDays.toLong(), ChronoUnit.DAYS),
+        viewCount = viewCount,
+    )
+
+    private fun Map<UUID, CardEntity>.byId(id: String): CardEntity = getValue(UUID.fromString(id))
+
+    /**
+     * Subastas de ejemplo relativas al momento de arranque (datos de prueba, de ahí los números literales).
+     * Todas las fechas van alineadas a la hora en punto (múltiplo de 15 min), como exige el scheduler.
+     * Las cartas Jinx, Sett y Teemo se dejan libres para poder crear subastas a mano.
+     */
+    private fun sampleAuctions(
+        savedUser1: UserEntity,
+        savedUser2: UserEntity,
+        savedUser3: UserEntity,
+        cards: Map<UUID, CardEntity>,
+    ): List<AuctionEntity> {
+        val base = Instant.now().truncatedTo(ChronoUnit.HOURS)
+        return inProgressAuctions(savedUser1, savedUser2, savedUser3, cards, base) +
+            upcomingAuctions(savedUser2, savedUser3, cards, base)
+    }
+
+    // En curso: tres terminan esta semana y Black Lotus la semana que viene
+    @Suppress("MagicNumber")
+    private fun inProgressAuctions(
+        savedUser1: UserEntity,
+        savedUser2: UserEntity,
+        savedUser3: UserEntity,
+        cards: Map<UUID, CardEntity>,
+        base: Instant,
+    ): List<AuctionEntity> =
+        listOf(
+            auction(
+                savedUser1,
+                cards.byId("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+                "Charizard ex de Pokémon 151, listo para tu colección.",
+                50.0,
+                base.minus(1, ChronoUnit.DAYS),
+                3,
+                120,
+            ),
+            auction(
+                savedUser2,
+                cards.byId("dddddddd-dddd-dddd-dddd-dddddddddddd"),
+                "Pikachu ex de Surging Sparks en casi perfecto estado.",
+                20.0,
+                base.minus(12, ChronoUnit.HOURS),
+                2,
+                45,
+            ),
+            auction(
+                savedUser3,
+                cards.byId("77777777-7777-7777-7777-777777777777"),
+                "Umbreon ex con pliegues, ideal para jugar.",
+                5.0,
+                base.minus(2, ChronoUnit.HOURS),
+                5,
+                10,
+            ),
+            auction(
+                savedUser1,
+                cards.byId("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+                "Black Lotus, la joya de la Lista Reservada.",
+                300.0,
+                base,
+                7,
+                300,
+            ),
+        )
+
+    // Próximas: empiezan la semana que viene
+    @Suppress("MagicNumber")
+    private fun upcomingAuctions(
+        savedUser2: UserEntity,
+        savedUser3: UserEntity,
+        cards: Map<UUID, CardEntity>,
+        base: Instant,
+    ): List<AuctionEntity> =
+        listOf(
+            auction(
+                savedUser2,
+                cards.byId("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"),
+                "Mox Diamond del Ciclo de Urza.",
+                150.0,
+                base.plus(3, ChronoUnit.DAYS),
+                4,
+                0,
+            ),
+            auction(
+                savedUser3,
+                cards.byId("88888888-8888-8888-8888-888888888888"),
+                "Ancestral Recall del Power 9 en buen estado jugable.",
+                200.0,
+                base.plus(7, ChronoUnit.DAYS),
+                5,
+                0,
+            ),
+        )
 
     override fun run(vararg args: String?) {
         if (userRepository.count() == 0L) {
@@ -30,6 +154,16 @@ class DataInitializer(
                     passwordHash = passwordEncoder.encode("user11"),
                     description = "Coleccionista principal",
                     avatarNum = 1,
+                    balance = INITIAL_BALANCE,
+                )
+            user1.paymentCard =
+                PaymentCardEntity(
+                    id = UUID.fromString("c1c1c1c1-c1c1-c1c1-c1c1-c1c1c1c1c1c1"),
+                    user = user1,
+                    holderName = "User One",
+                    last4 = "4242",
+                    expiryMonth = CARD_EXPIRY_MONTH,
+                    expiryYear = CARD_EXPIRY_YEAR,
                 )
 
             val user2 =
@@ -40,6 +174,16 @@ class DataInitializer(
                     passwordHash = passwordEncoder.encode("user22"),
                     description = "Pujador habitual",
                     avatarNum = 2,
+                    balance = INITIAL_BALANCE,
+                )
+            user2.paymentCard =
+                PaymentCardEntity(
+                    id = UUID.fromString("c2c2c2c2-c2c2-c2c2-c2c2-c2c2c2c2c2c2"),
+                    user = user2,
+                    holderName = "User Two",
+                    last4 = "1111",
+                    expiryMonth = CARD_EXPIRY_MONTH,
+                    expiryYear = CARD_EXPIRY_YEAR,
                 )
 
             val user3 =
@@ -169,7 +313,9 @@ class DataInitializer(
                     ),
                 )
 
-            cardRepository.saveAll(cards)
+            val savedCards = cardRepository.saveAll(cards).associateBy { it.id }
+
+            auctionRepository.saveAll(sampleAuctions(savedUser1, savedUser2, savedUser3, savedCards))
         }
     }
 }

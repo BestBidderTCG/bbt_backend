@@ -18,6 +18,7 @@ class FavoriteAuctionRowTest {
         startedAt: Instant = now.minus(1, ChronoUnit.DAYS),
         endsAt: Instant = now.plus(2, ChronoUnit.DAYS),
         notificationMode: NotificationMode = NotificationMode.BASIC,
+        boosted: Boolean = false,
     ) = FavoriteAuctionRow(
         id = UUID.randomUUID(),
         cardName = "Gengar",
@@ -29,6 +30,7 @@ class FavoriteAuctionRowTest {
         cardCategory = "Pokémon",
         cardCollection = "Base Set",
         cardNumber = 5,
+        boosted = boosted,
         notificationMode = notificationMode,
     )
 
@@ -48,6 +50,22 @@ class FavoriteAuctionRowTest {
         assertEquals("Base Set", item.auction.cardCollection)
         assertEquals(5, item.auction.cardNumber)
         assertEquals(NotificationMode.ALL, item.notificationMode)
+    }
+
+    @Test
+    @DisplayName("Propaga boosted true a la subasta")
+    fun `should propagate boosted true`() {
+        val item = buildRow(boosted = true).toFavoriteItem(now)
+
+        assertEquals(true, item.auction.boosted)
+    }
+
+    @Test
+    @DisplayName("Propaga boosted false a la subasta")
+    fun `should propagate boosted false`() {
+        val item = buildRow(boosted = false).toFavoriteItem(now)
+
+        assertEquals(false, item.auction.boosted)
     }
 
     @Test

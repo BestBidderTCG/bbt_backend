@@ -154,7 +154,8 @@ interface JpaAuctionRepository : JpaRepository<AuctionEntity, UUID> {
         a.endsAt,
         (SELECT b2.bidder.username FROM BidEntity b2
         WHERE b2.auction = a
-        AND b2.amount = (SELECT MAX(b3.amount) FROM BidEntity b3 WHERE b3.auction = a))
+        AND b2.amount = (SELECT MAX(b3.amount) FROM BidEntity b3 WHERE b3.auction = a)),
+        a.boosted
         )
         FROM AuctionEntity a
         JOIN a.card c
@@ -187,7 +188,10 @@ interface JpaAuctionRepository : JpaRepository<AuctionEntity, UUID> {
         CASE WHEN EXISTS (
             SELECT 1 FROM FavoriteAuctionEntity f
             WHERE f.auction = a AND f.user.id = :viewerId
-        ) THEN TRUE ELSE FALSE END
+        ) THEN TRUE ELSE FALSE END,
+        a.boosted,
+        (SELECT f2.notificationMode FROM FavoriteAuctionEntity f2
+            WHERE f2.auction = a AND f2.user.id = :viewerId)
     )
     FROM AuctionEntity a
     JOIN a.card c

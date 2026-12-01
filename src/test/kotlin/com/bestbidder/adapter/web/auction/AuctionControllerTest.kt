@@ -345,6 +345,7 @@ class AuctionControllerTest {
                     startedAt = 1_700_000_000_000,
                     endsAt = 1_700_086_400_000,
                     winnerUsername = "ganador",
+                    boosted = true,
                 )
 
             `when`(getAuctionUseCase.getUserAuctions(defaultUserId)).thenReturn(listOf(summary))
@@ -364,6 +365,7 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$[0].startedAt").value(1_700_000_000_000))
                 .andExpect(jsonPath("$[0].endsAt").value(1_700_086_400_000))
                 .andExpect(jsonPath("$[0].winnerUsername").value("ganador"))
+                .andExpect(jsonPath("$[0].boosted").value(true))
 
             verify(getAuctionUseCase, times(1)).getUserAuctions(defaultUserId)
         }
@@ -395,6 +397,7 @@ class AuctionControllerTest {
                     startedAt = 1_700_000_000_000,
                     endsAt = 1_700_086_400_000,
                     winnerUsername = null,
+                    boosted = false,
                 )
 
             `when`(getAuctionUseCase.getUserAuctions(defaultUserId)).thenReturn(listOf(summary))
@@ -406,6 +409,7 @@ class AuctionControllerTest {
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$[0].winnerUsername").doesNotExist())
+                .andExpect(jsonPath("$[0].boosted").value(false))
         }
 
         @Test
@@ -424,6 +428,7 @@ class AuctionControllerTest {
                         startedAt = 1_700_000_000_000,
                         endsAt = 1_700_086_400_000,
                         winnerUsername = null,
+                        boosted = false,
                     )
                 }
 
@@ -440,6 +445,42 @@ class AuctionControllerTest {
             statuses.forEachIndexed { index, s ->
                 result.andExpect(jsonPath("$[$index].status").value(s.name))
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /api/auction/user/{id}")
+    inner class UserAuctionsTests {
+        @Test
+        @DisplayName("Debe retornar 200 OK con las subastas del usuario indicado incluyendo boosted")
+        fun `should return 200 OK with auctions of the given user`() {
+            val otherUserId = UUID.randomUUID()
+            val summary =
+                AuctionSummary(
+                    id = UUID.randomUUID(),
+                    cardName = "Mew",
+                    cardImage = "mew.png",
+                    status = AuctionStatus.IN_PROGRESS,
+                    minPrize = 5.0,
+                    currentBid = 7.0,
+                    startedAt = 1_700_000_000_000,
+                    endsAt = 1_700_086_400_000,
+                    winnerUsername = null,
+                    boosted = true,
+                )
+
+            `when`(getAuctionUseCase.getUserAuctions(otherUserId)).thenReturn(listOf(summary))
+
+            mockMvc.perform(
+                get("/api/auction/user/$otherUserId")
+                    .with(authentication(authToken)),
+            )
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].cardName").value("Mew"))
+                .andExpect(jsonPath("$[0].boosted").value(true))
+
+            verify(getAuctionUseCase, times(1)).getUserAuctions(otherUserId)
         }
     }
 
@@ -554,6 +595,7 @@ class AuctionControllerTest {
                             cardCollection = "Base Set",
                             cardNumber = 4,
                             status = AuctionStatus.IN_PROGRESS,
+                            boosted = true,
                         ),
                     notificationMode = NotificationMode.ALL,
                 )
@@ -578,6 +620,40 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$[0].cardNumber").value(4))
                 .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$[0].notificationMode").value("ALL"))
+                .andExpect(jsonPath("$[0].boosted").value(true))
+        }
+
+        @Test
+        @DisplayName("GET /api/auction/favorites - Debe devolver boosted false si la subasta no está destacada")
+        fun `should return boosted false for non boosted favorite`() {
+            val favorite =
+                FavoriteAuctionItem(
+                    auction =
+                        AuctionListItem(
+                            id = UUID.randomUUID(),
+                            cardName = "Pikachu",
+                            cardImage = "pikachu.png",
+                            currentBid = 10.0,
+                            remainingDays = 1,
+                            cardState = CardState.GOOD,
+                            cardCategory = "Pokémon",
+                            cardCollection = null,
+                            cardNumber = null,
+                            status = AuctionStatus.IN_PROGRESS,
+                            boosted = false,
+                        ),
+                    notificationMode = NotificationMode.BASIC,
+                )
+
+            `when`(manageFavoriteAuctionUseCase.getUserFavorites(defaultUserId))
+                .thenReturn(listOf(favorite))
+
+            mockMvc.perform(
+                get("/api/auction/favorites")
+                    .with(authentication(authToken)),
+            )
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$[0].boosted").value(false))
         }
 
         @Test
@@ -600,6 +676,7 @@ class AuctionControllerTest {
         private fun buildDetail(
             creator: AuctionCreator?,
             isFavorite: Boolean?,
+            boosted: Boolean = false,
         ) = AuctionDetail(
             id = UUID.randomUUID(),
             status = AuctionStatus.IN_PROGRESS,
@@ -617,6 +694,7 @@ class AuctionControllerTest {
             description = "Estado impecable",
             creator = creator,
             isFavorite = isFavorite,
+            boosted = boosted,
         )
 
         @Test
@@ -635,6 +713,28 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$.creator.username").value("user2"))
                 .andExpect(jsonPath("$.creator.avatarNum").value(4))
                 .andExpect(jsonPath("$.isFavorite").value(true))
+        }
+
+        @Test
+        @DisplayName("Debe devolver boosted true cuando la subasta está destacada")
+        fun `should return boosted true in detail`() {
+            val detail = buildDetail(AuctionCreator(UUID.randomUUID(), "user2", 4), false, boosted = true)
+            `when`(getAuctionUseCase.getDetail(detail.id, defaultUserId)).thenReturn(detail)
+
+            mockMvc.perform(get("/api/auction/${detail.id}").with(authentication(authToken)))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.boosted").value(true))
+        }
+
+        @Test
+        @DisplayName("Debe devolver boosted false cuando la subasta no está destacada")
+        fun `should return boosted false in detail`() {
+            val detail = buildDetail(AuctionCreator(UUID.randomUUID(), "user2", 4), false, boosted = false)
+            `when`(getAuctionUseCase.getDetail(detail.id, defaultUserId)).thenReturn(detail)
+
+            mockMvc.perform(get("/api/auction/${detail.id}").with(authentication(authToken)))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.boosted").value(false))
         }
 
         @Test

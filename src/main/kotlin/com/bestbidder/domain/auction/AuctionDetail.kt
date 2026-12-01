@@ -15,6 +15,7 @@ data class AuctionCreator(
  * @property lastBid importe de la última puja; null si aún no hay pujas.
  * @property creator creador de la subasta; null si quien consulta es el propietario.
  * @property isFavorite null si quien consulta es el propietario o no está autenticado.
+ * @property boosted true si la subasta está destacada (boost activo).
  */
 data class AuctionDetail(
     val id: UUID,
@@ -33,4 +34,6 @@ data class AuctionDetail(
     val description: String?,
     val creator: AuctionCreator?,
     val isFavorite: Boolean?,
+    val boosted: Boolean,
+    val notificationMode: NotificationMode? = null,
 )

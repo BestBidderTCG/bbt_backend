@@ -182,6 +182,7 @@ class BidControllerTest {
                     amount = 300.0,
                     status = AuctionStatus.IN_PROGRESS,
                     iAmWinning = true,
+                    boosted = true,
                 )
 
             `when`(getBidsUseCase.byBidder(userId)).thenReturn(listOf(h1))
@@ -194,8 +195,61 @@ class BidControllerTest {
                 .andExpect(jsonPath("$[0].amount").value(300.0))
                 .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$[0].iAmWinning").value(true))
+                .andExpect(jsonPath("$[0].boosted").value(true))
 
             verify(getBidsUseCase, times(1)).byBidder(userId)
+        }
+
+        @Test
+        @DisplayName("Debe devolver boosted false cuando la subasta no está destacada")
+        fun `should return boosted false when auction is not boosted`() {
+            setAuthenticatedUser(userId, "pujador1")
+            val h1 =
+                BidderHistory(
+                    auctionId = auctionId,
+                    cardName = "Pikachu",
+                    cardImage = "pikachu.png",
+                    amount = 20.0,
+                    status = AuctionStatus.FINISHED,
+                    iAmWinning = false,
+                    boosted = false,
+                )
+
+            `when`(getBidsUseCase.byBidder(userId)).thenReturn(listOf(h1))
+
+            mockMvc.perform(get("/api/bid/user/my-bids"))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$[0].boosted").value(false))
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /api/bid/user/{id}")
+    inner class GetUserBidsTests {
+        @Test
+        @DisplayName("Debe retornar 200 OK con el historial de pujas del usuario indicado incluyendo boosted")
+        fun `should return 200 OK with bids of the given user`() {
+            val otherUserId = UUID.randomUUID()
+            val h1 =
+                BidderHistory(
+                    auctionId = auctionId,
+                    cardName = "Mew",
+                    cardImage = "mew.png",
+                    amount = 50.0,
+                    status = AuctionStatus.IN_PROGRESS,
+                    iAmWinning = true,
+                    boosted = true,
+                )
+
+            `when`(getBidsUseCase.byBidder(otherUserId)).thenReturn(listOf(h1))
+
+            mockMvc.perform(get("/api/bid/user/$otherUserId"))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].cardName").value("Mew"))
+                .andExpect(jsonPath("$[0].boosted").value(true))
+
+            verify(getBidsUseCase, times(1)).byBidder(otherUserId)
         }
     }
 }

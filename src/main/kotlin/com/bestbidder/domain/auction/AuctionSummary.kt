@@ -12,4 +12,5 @@ data class AuctionSummary(
     val startedAt: Long,
     val endsAt: Long,
     val winnerUsername: String?,
+    val boosted: Boolean,
 )

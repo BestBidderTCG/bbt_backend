@@ -3,6 +3,7 @@ package com.bestbidder.adapter.persistence.auction
 import com.bestbidder.domain.auction.AuctionCreator
 import com.bestbidder.domain.auction.AuctionDetail
 import com.bestbidder.domain.auction.AuctionStatus
+import com.bestbidder.domain.auction.NotificationMode
 import com.bestbidder.domain.bid.BidIncrementPolicy
 import com.bestbidder.domain.card.CardState
 import java.time.Instant
@@ -25,6 +26,8 @@ data class AuctionDetailRow(
     val creatorUsername: String,
     val creatorAvatarNum: Int?,
     val isFavorite: Boolean,
+    val boosted: Boolean,
+    val notificationMode: NotificationMode?,
 ) {
     fun toDetail(
         now: Instant,
@@ -55,6 +58,8 @@ data class AuctionDetailRow(
             description = description,
             creator = if (isOwner) null else AuctionCreator(creatorId, creatorUsername, creatorAvatarNum),
             isFavorite = if (viewerId == null || isOwner) null else isFavorite,
+            boosted = boosted,
+            notificationMode = notificationMode,
         )
     }
 }

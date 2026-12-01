@@ -11,6 +11,7 @@ data class BidderHistoryResponse(
     val amount: Double,
     val status: AuctionStatus,
     val iAmWinning: Boolean?,
+    val boosted: Boolean,
 ) {
     companion object {
         fun fromDomain(bidderHistory: BidderHistory): BidderHistoryResponse =
@@ -21,6 +22,7 @@ data class BidderHistoryResponse(
                 amount = bidderHistory.amount,
                 status = bidderHistory.status,
                 iAmWinning = bidderHistory.iAmWinning,
+                boosted = bidderHistory.boosted,
             )
     }
 }

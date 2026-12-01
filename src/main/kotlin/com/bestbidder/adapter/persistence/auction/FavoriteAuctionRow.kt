@@ -24,6 +24,7 @@ data class FavoriteAuctionRow(
     val cardCategory: String,
     val cardCollection: String?,
     val cardNumber: Int?,
+    val boosted: Boolean,
     val notificationMode: NotificationMode,
 ) {
     fun toFavoriteItem(now: Instant): FavoriteAuctionItem {
@@ -47,6 +48,7 @@ data class FavoriteAuctionRow(
                     cardCollection = cardCollection,
                     cardNumber = cardNumber,
                     status = status,
+                    boosted = boosted,
                 ),
             notificationMode = notificationMode,
         )

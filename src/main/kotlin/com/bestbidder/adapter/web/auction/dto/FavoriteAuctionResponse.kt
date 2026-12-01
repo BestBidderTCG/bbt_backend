@@ -17,6 +17,7 @@ data class FavoriteAuctionResponse(
     val cardCollection: String?,
     val cardNumber: Int?,
     val status: AuctionStatus,
+    val boosted: Boolean,
     val notificationMode: NotificationMode,
 ) {
     companion object {
@@ -32,6 +33,7 @@ data class FavoriteAuctionResponse(
                 cardCollection = item.auction.cardCollection,
                 cardNumber = item.auction.cardNumber,
                 status = item.auction.status,
+                boosted = item.auction.boosted,
                 notificationMode = item.notificationMode,
             )
     }

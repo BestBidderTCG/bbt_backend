@@ -14,6 +14,7 @@ data class AuctionSummaryResponse(
     val startedAt: Long,
     val endsAt: Long,
     val winnerUsername: String?,
+    val boosted: Boolean,
 ) {
     companion object {
         fun fromDomain(summary: AuctionSummary) =
@@ -27,6 +28,7 @@ data class AuctionSummaryResponse(
                 startedAt = summary.startedAt,
                 endsAt = summary.endsAt,
                 winnerUsername = summary.winnerUsername,
+                boosted = summary.boosted,
             )
     }
 }

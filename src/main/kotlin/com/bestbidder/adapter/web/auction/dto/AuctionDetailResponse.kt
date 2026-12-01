@@ -2,6 +2,7 @@ package com.bestbidder.adapter.web.auction.dto
 
 import com.bestbidder.domain.auction.AuctionDetail
 import com.bestbidder.domain.auction.AuctionStatus
+import com.bestbidder.domain.auction.NotificationMode
 import com.bestbidder.domain.card.CardState
 import java.util.UUID
 
@@ -28,6 +29,8 @@ data class AuctionDetailResponse(
     val description: String?,
     val creator: AuctionCreatorResponse?,
     val isFavorite: Boolean?,
+    val boosted: Boolean,
+    val notificationMode: NotificationMode? = null,
 ) {
     companion object {
         fun fromDomain(d: AuctionDetail) =
@@ -48,6 +51,8 @@ data class AuctionDetailResponse(
                 description = d.description,
                 creator = d.creator?.let { AuctionCreatorResponse(it.id, it.username, it.avatarNum) },
                 isFavorite = d.isFavorite,
+                boosted = d.boosted,
+                notificationMode = d.notificationMode,
             )
     }
 }

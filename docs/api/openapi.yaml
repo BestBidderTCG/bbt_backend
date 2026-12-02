@@ -102,6 +102,7 @@ components:
           example: "user1@example.com"
         username:
           type: string
+          description: Nombre de usuario único. Se puede cambiar con `PATCH /api/users/me`.
           example: "user1"
         description:
           type: string
@@ -170,13 +171,30 @@ components:
 
     UpdateUserProfileRequest:
       type: object
+      description: |
+        Edición parcial del perfil: solo se modifican los campos enviados.
+        Un campo omitido o `null` se deja como está (para `description`, enviar una cadena vacía o en blanco la borra).
       properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          pattern: '^(?=.*[a-z])[a-z0-9_.]{3,50}$'
+          description: |
+            Nuevo nombre de usuario. Mismas reglas que en el registro: entre 3 y 50 caracteres,
+            solo minúsculas, números, guion bajo o punto, y al menos una letra.
+            Debe ser único; si es el que ya tiene el usuario no se hace nada.
+          example: "david.99"
         description:
           type: string
+          maxLength: 500
           nullable: true
+          example: "Coleccionista de cartas Pokémon"
         avatarNum:
           type: integer
+          minimum: 0
           nullable: true
+          example: 2
 
     ChangePasswordRequest:
       type: object
@@ -1094,13 +1112,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
         '400':
-          description: Datos inválidos (email/username con formato incorrecto o contraseña fuera del rango 6-50).
+          description: Datos inválidos (email/username con formato incorrecto, email ya registrado o contraseña fuera del rango 6-50).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: El email o el username ya existen.
+          description: El username ya está en uso.
           content:
             application/json:
               schema:
@@ -1216,6 +1234,13 @@ paths:
           description: No autorizado.
     patch:
       summary: Editar mi perfil
+      description: |
+        Permite editar `username`, `description` y `avatarNum`. Todos los campos son opcionales.
+
+        Al cambiar el `username`:
+        - Se refleja de inmediato en subastas, pujas, seguidores y notificaciones nuevas.
+        - El nombre anterior queda libre y deja de servir para iniciar sesión (usar el nuevo o el email).
+        - Los access y refresh tokens ya emitidos siguen siendo válidos, no hace falta volver a iniciar sesión.
       security:
         - bearerAuth: []
       requestBody:
@@ -1231,13 +1256,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserResponse'
         '400':
-          description: Datos inválidos.
+          description: |
+            Datos inválidos: username con formato incorrecto, descripción de más de 500 caracteres
+            o `avatarNum` negativo.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autorizado.
+        '409':
+          description: El username ya está en uso por otro usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       summary: Solicitar eliminación de cuenta
       description: |

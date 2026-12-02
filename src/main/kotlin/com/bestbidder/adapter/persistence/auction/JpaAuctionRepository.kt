@@ -209,12 +209,13 @@ interface JpaAuctionRepository : JpaRepository<AuctionEntity, UUID> {
         SELECT a FROM AuctionEntity a
         WHERE a.card.id = :cardId
           AND a.endsAt > :now
+        ORDER BY a.startedAt ASC
         """,
     )
     fun findActiveOrUpcomingByCardId(
         @Param("cardId") cardId: UUID,
         @Param("now") now: Instant,
-    ): AuctionEntity?
+    ): List<AuctionEntity>
 
     @Modifying
     @Query("UPDATE AuctionEntity a SET a.viewCount = a.viewCount + 1 WHERE a.id = :id")

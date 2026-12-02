@@ -12,7 +12,7 @@ class CardAuctionPersistenceAdapter(
 ) : CardAuctionPort {
     override fun findActiveOrUpcomingByCardId(cardId: UUID): ActiveCardAuction? {
         val now = Instant.now()
-        val auction = jpaAuctionRepository.findActiveOrUpcomingByCardId(cardId, now) ?: return null
+        val auction = jpaAuctionRepository.findActiveOrUpcomingByCardId(cardId, now).firstOrNull() ?: return null
 
         val status = if (auction.startedAt.isAfter(now)) "UPCOMING" else "IN_PROGRESS"
         return ActiveCardAuction(

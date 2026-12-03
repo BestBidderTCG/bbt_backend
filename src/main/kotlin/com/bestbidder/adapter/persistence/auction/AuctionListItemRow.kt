@@ -34,5 +34,7 @@ data class AuctionListItemRow(
             cardNumber = cardNumber,
             status = if (startedAt.isAfter(now)) AuctionStatus.UPCOMING else AuctionStatus.IN_PROGRESS,
             boosted = boosted,
+            startedAt = startedAt.toEpochMilli(),
+            endsAt = endsAt.toEpochMilli(),
         )
 }

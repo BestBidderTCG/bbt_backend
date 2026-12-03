@@ -363,7 +363,10 @@ components:
           type: integer
           minimum: 0
           maximum: 7
-          description: Días restantes (redondeado hacia arriba).
+          description: |
+            Días restantes (redondeado hacia arriba), contados desde el inicio de la subasta
+            o desde ahora si ya ha empezado. En subastas `UPCOMING` equivale a su duración total,
+            no al tiempo que falta para que empiece; para eso usa `startedAt`.
           example: 3
         cardState:
           type: string
@@ -390,6 +393,18 @@ components:
           type: boolean
           description: Indica si la subasta está potenciada (`POST /api/auction/{id}/boost`).
           example: false
+        startedAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: Fecha de inicio en milisegundos desde epoch. Permite calcular cuándo empieza una subasta pendiente (UPCOMING).
+          example: 1700000000000
+        endsAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: Fecha de fin en milisegundos desde epoch.
+          example: 1700259200000
 
     NotificationMode:
       type: string
@@ -405,8 +420,8 @@ components:
       type: object
       description: |
         Subasta favorita del usuario autenticado. Tiene los mismos campos que `AuctionListItemResponse`
-        más `notificationMode`, que siempre está presente porque solo existe para subastas favoritas.
-        A diferencia del listado principal, también incluye subastas ya finalizadas.
+        (salvo `startedAt` y `endsAt`) más `notificationMode`, que siempre está presente porque solo existe
+        para subastas favoritas. A diferencia del listado principal, también incluye subastas ya finalizadas.
       required:
         - id
         - cardName

@@ -49,6 +49,8 @@ data class FavoriteAuctionRow(
                     cardNumber = cardNumber,
                     status = status,
                     boosted = boosted,
+                    startedAt = startedAt.toEpochMilli(),
+                    endsAt = endsAt.toEpochMilli(),
                 ),
             notificationMode = notificationMode,
         )

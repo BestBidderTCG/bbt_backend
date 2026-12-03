@@ -1,6 +1,7 @@
 package com.bestbidder.usecase.user
 
 import com.bestbidder.domain.user.User
+import com.bestbidder.domain.user.UsernamePolicy
 import com.bestbidder.domain.user.exceptions.InvalidCredentialsException
 import com.bestbidder.domain.user.exceptions.UserNotFoundException
 import com.bestbidder.domain.user.exceptions.UsernameAlreadyExistsException
@@ -23,7 +24,6 @@ class AuthUseCase(
     private val refreshTokenService: RefreshTokenService,
 ) {
     // REGLAS pa validar los nombres y gmails
-    private val usernameE = "^(?=.*[a-z])[a-z0-9_.]{3,50}$".toRegex()
     private val emailL = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[a-zA-Z]{2,}$".toRegex()
 
     fun register(
@@ -35,12 +35,7 @@ class AuthUseCase(
         if (!emailL.matches(email)) {
             throw IllegalArgumentException("El formato del email no es válido.")
         }
-        if (!usernameE.matches(username)) {
-            throw IllegalArgumentException(
-                "El username debe tener entre 3 y 50 caracteres, solo minúsculas, " +
-                    "números, guion bajo o punto, y contener al menos una letra.",
-            )
-        }
+        UsernamePolicy.requireValid(username)
 
         // 2. Comprobar duplicados
         if (userRepository.existsByEmail(email)) {

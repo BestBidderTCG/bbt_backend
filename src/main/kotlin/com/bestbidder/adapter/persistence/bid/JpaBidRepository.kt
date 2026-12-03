@@ -42,7 +42,8 @@ interface JpaBidRepository : JpaRepository<BidEntity, UUID> {
                 SELECT MAX(b2.amount) FROM BidEntity b2 WHERE b2.auction.id = a.id
             ) THEN true
             ELSE false
-        END
+        END,
+        a.boosted
     )
     FROM BidEntity b
     JOIN b.auction a

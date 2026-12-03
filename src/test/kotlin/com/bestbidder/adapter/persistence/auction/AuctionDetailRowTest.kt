@@ -1,6 +1,7 @@
 package com.bestbidder.adapter.persistence.auction
 
 import com.bestbidder.domain.auction.AuctionStatus
+import com.bestbidder.domain.auction.NotificationMode
 import com.bestbidder.domain.card.CardState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -33,6 +34,8 @@ class AuctionDetailRowTest {
             creatorUsername = "paula",
             creatorAvatarNum = 3,
             isFavorite = true,
+            boosted = false,
+            notificationMode = NotificationMode.ALL,
         )
 
     @Test
@@ -72,6 +75,31 @@ class AuctionDetailRowTest {
 
         assertNotNull(detail.creator)
         assertNull(detail.isFavorite)
+    }
+
+    @Test
+    @DisplayName("Propaga boosted true al detalle")
+    fun `should propagate boosted true`() {
+        val detail = buildRow().copy(boosted = true).toDetail(now, UUID.randomUUID())
+
+        assertEquals(true, detail.boosted)
+    }
+
+    @Test
+    @DisplayName("Propaga boosted false al detalle")
+    fun `should propagate boosted false`() {
+        val detail = buildRow().copy(boosted = false).toDetail(now, UUID.randomUUID())
+
+        assertEquals(false, detail.boosted)
+    }
+
+    @Test
+    @DisplayName("boosted se devuelve también al propietario y sin autenticar")
+    fun `should return boosted for owner and anonymous viewers`() {
+        val row = buildRow().copy(boosted = true)
+
+        assertEquals(true, row.toDetail(now, creatorId).boosted)
+        assertEquals(true, row.toDetail(now, null).boosted)
     }
 
     @Test

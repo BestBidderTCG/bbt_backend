@@ -10,4 +10,5 @@ data class BidderHistory(
     val amount: Double,
     val status: AuctionStatus,
     val iAmWinning: Boolean?,
+    val boosted: Boolean,
 )

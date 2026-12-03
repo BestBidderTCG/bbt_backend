@@ -26,7 +26,9 @@ class JwtAuthFilter(
             if (parsed != null) {
                 val user = userRepository.findById(parsed.userId)
                 if (user != null && user.deletedAt == null) {
-                    val principal = AuthenticatedUser(parsed.userId, parsed.username)
+                    // El username se toma de la BD, no del token: si el usuario lo cambia,
+                    // los access tokens ya emitidos siguen mostrando el nombre antiguo.
+                    val principal = AuthenticatedUser(user.id, user.username)
                     val auth = UsernamePasswordAuthenticationToken(principal, null, emptyList())
                     SecurityContextHolder.getContext().authentication = auth
                 }

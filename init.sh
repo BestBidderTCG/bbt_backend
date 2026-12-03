@@ -31,4 +31,4 @@ until docker exec -i bbt_postgres pg_isready -U user -d bestbidder > /dev/null 2
 done
 
 echo "PostgreSQL listo. Arrancando backend..."
-JAVA_HOME=$(dirname $(dirname $(readlink -f $(which java)))) ./gradlew bootRun
+./gradlew bootRun

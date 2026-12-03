@@ -8,10 +8,12 @@ import com.bestbidder.domain.user.User
 import com.bestbidder.domain.wallet.TransactionType
 import com.bestbidder.domain.wallet.WalletTransaction
 import com.bestbidder.usecase.port.AuctionRepository
+import com.bestbidder.usecase.port.CardRepository
 import com.bestbidder.usecase.port.UserRepository
 import com.bestbidder.usecase.port.WalletTransactionRepository
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -41,8 +43,9 @@ class SettleAuctionUseCaseTest {
 
     private val auctionRepository: AuctionRepository = mock(AuctionRepository::class.java)
     private val userRepository: UserRepository = mock(UserRepository::class.java)
+    private val cardRepository: CardRepository = mock(CardRepository::class.java)
     private val wallet = InMemoryWalletTransactions()
-    private val useCase = SettleAuctionUseCase(auctionRepository, userRepository, wallet)
+    private val useCase = SettleAuctionUseCase(auctionRepository, userRepository, cardRepository, wallet)
 
     private val auctionId = UUID.randomUUID()
     private val creatorId = UUID.randomUUID()
@@ -83,6 +86,7 @@ class SettleAuctionUseCaseTest {
     fun `should credit seller and record purchase for winner`() {
         `when`(userRepository.findById(winnerId)).thenReturn(winner)
         `when`(userRepository.addBalance(creatorId, 5.0)).thenReturn(105.0)
+        `when`(cardRepository.getById(auction.card.id)).thenReturn(auction.card)
 
         val sellerBalance = useCase.execute(auction, winningBid)
 
@@ -103,6 +107,19 @@ class SettleAuctionUseCaseTest {
         assertEquals(5.0, sale.amount)
         assertEquals(105.0, sale.balanceAfter)
         assertEquals(auctionId, sale.referenceId)
+
+        // La carta pasa a ser del ganador
+        verify(cardRepository, times(1)).save(auction.card.copy(ownerId = winnerId))
+    }
+
+    @Test
+    @DisplayName("Falla (y hace rollback) si la carta subastada ya no existe")
+    fun `should fail when card no longer exists`() {
+        `when`(userRepository.findById(winnerId)).thenReturn(winner)
+        `when`(userRepository.addBalance(creatorId, 5.0)).thenReturn(105.0)
+        `when`(cardRepository.getById(auction.card.id)).thenReturn(null)
+
+        assertThrows(IllegalStateException::class.java) { useCase.execute(auction, winningBid) }
     }
 
     @Test
@@ -122,6 +139,7 @@ class SettleAuctionUseCaseTest {
         assertNull(useCase.execute(auction, winningBid))
 
         verify(userRepository, never()).addBalance(creatorId, 5.0)
+        verify(cardRepository, never()).save(auction.card.copy(ownerId = winnerId))
         assertTrue(wallet.saved.none { it.type == TransactionType.AUCTION_PURCHASE })
         assertEquals(1, wallet.saved.size)
     }

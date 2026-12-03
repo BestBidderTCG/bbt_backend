@@ -3,7 +3,9 @@ package com.bestbidder.adapter.web.user
 import com.bestbidder.adapter.web.exception.GlobalExceptionHandler
 import com.bestbidder.adapter.web.user.dto.UpdateUserProfileRequest
 import com.bestbidder.domain.user.User
+import com.bestbidder.domain.user.UsernamePolicy
 import com.bestbidder.domain.user.exceptions.AccountDeletionBlockedException
+import com.bestbidder.domain.user.exceptions.UsernameAlreadyExistsException
 import com.bestbidder.infrastructure.security.AuthenticatedUser
 import com.bestbidder.usecase.user.AccountDeletionCheckResult
 import com.bestbidder.usecase.user.CancelAccountDeletionUseCase
@@ -127,7 +129,7 @@ class UserControllerTest {
             val request = UpdateUserProfileRequest(description = "Nueva", avatarNum = 2)
             val updatedUser = mockUser.copy(description = "Nueva", avatarNum = 2)
 
-            `when`(updateUserUseCase.updateProfile(userId, "Nueva", 2)).thenReturn(updatedUser)
+            `when`(updateUserUseCase.updateProfile(userId, "Nueva", 2, null)).thenReturn(updatedUser)
             `when`(getUserUseCase.getById(userId)).thenReturn(updatedUser)
 
             mockMvc.perform(
@@ -139,6 +141,58 @@ class UserControllerTest {
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.description").value("Nueva"))
                 .andExpect(jsonPath("$.avatarNum").value(2))
+        }
+
+        @Test
+        @DisplayName("Debe retornar 200 OK y el nuevo username al editarlo")
+        fun `should update username`() {
+            val request = UpdateUserProfileRequest(username = "david.nuevo")
+            val updatedUser = mockUser.copy(username = "david.nuevo")
+
+            `when`(updateUserUseCase.updateProfile(userId, null, null, "david.nuevo")).thenReturn(updatedUser)
+
+            mockMvc.perform(
+                patch("/api/users/me")
+                    .with(authentication(authToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)),
+            )
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.username").value("david.nuevo"))
+        }
+
+        @Test
+        @DisplayName("Debe retornar 409 Conflict si el username ya está en uso")
+        fun `should return 409 when username is taken`() {
+            val request = UpdateUserProfileRequest(username = "ocupado")
+
+            `when`(updateUserUseCase.updateProfile(userId, null, null, "ocupado"))
+                .thenThrow(UsernameAlreadyExistsException("ocupado"))
+
+            mockMvc.perform(
+                patch("/api/users/me")
+                    .with(authentication(authToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)),
+            )
+                .andExpect(status().isConflict)
+        }
+
+        @Test
+        @DisplayName("Debe retornar 400 Bad Request si el username tiene un formato inválido")
+        fun `should return 400 when username is invalid`() {
+            val request = UpdateUserProfileRequest(username = "NoValido")
+
+            `when`(updateUserUseCase.updateProfile(userId, null, null, "NoValido"))
+                .thenThrow(IllegalArgumentException(UsernamePolicy.INVALID_MESSAGE))
+
+            mockMvc.perform(
+                patch("/api/users/me")
+                    .with(authentication(authToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)),
+            )
+                .andExpect(status().isBadRequest)
         }
     }
 

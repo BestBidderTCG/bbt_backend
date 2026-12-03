@@ -17,6 +17,8 @@ data class AuctionListItemResponse(
     val cardNumber: Int?,
     val status: AuctionStatus,
     val boosted: Boolean,
+    val startedAt: Long? = null,
+    val endsAt: Long? = null,
 ) {
     companion object {
         fun fromDomain(summary: AuctionListItem) =
@@ -32,6 +34,8 @@ data class AuctionListItemResponse(
                 cardNumber = summary.cardNumber,
                 status = summary.status,
                 boosted = summary.boosted,
+                startedAt = summary.startedAt,
+                endsAt = summary.endsAt,
             )
     }
 }

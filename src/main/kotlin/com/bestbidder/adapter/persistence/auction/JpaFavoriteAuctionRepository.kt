@@ -23,7 +23,7 @@ interface JpaFavoriteAuctionRepository : JpaRepository<FavoriteAuctionEntity, UU
         SELECT new com.bestbidder.adapter.persistence.auction.FavoriteAuctionRow(
             a.id, c.name, c.image, COALESCE(MAX(b.amount), a.minPrize),
             a.startedAt, a.endsAt, c.state, c.category, c.collection, c.num,
-            f.notificationMode
+            a.boosted, f.notificationMode
         )
         FROM FavoriteAuctionEntity f
         JOIN f.auction a
@@ -31,7 +31,7 @@ interface JpaFavoriteAuctionRepository : JpaRepository<FavoriteAuctionEntity, UU
         LEFT JOIN BidEntity b ON b.auction = a
         WHERE f.user.id = :userId
         GROUP BY a.id, c.name, c.image, a.minPrize, a.startedAt, a.endsAt,
-                 c.state, c.category, c.collection, c.num, f.notificationMode, f.createdAt
+                 c.state, c.category, c.collection, c.num, a.boosted, f.notificationMode, f.createdAt
         ORDER BY f.createdAt DESC
         """,
     )

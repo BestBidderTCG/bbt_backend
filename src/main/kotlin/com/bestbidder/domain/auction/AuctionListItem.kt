@@ -21,6 +21,8 @@ data class AuctionListItem(
     val cardNumber: Int?,
     val status: AuctionStatus,
     val boosted: Boolean = false,
+    val startedAt: Long? = null,
+    val endsAt: Long? = null,
 )
 
 fun remainingDaysUntil(

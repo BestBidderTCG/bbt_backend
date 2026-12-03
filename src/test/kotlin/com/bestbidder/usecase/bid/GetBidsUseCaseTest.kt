@@ -79,6 +79,7 @@ class GetBidsUseCaseTest {
                     amount = 300.0,
                     status = AuctionStatus.IN_PROGRESS,
                     iAmWinning = true,
+                    boosted = true,
                 )
             val h2 =
                 BidderHistory(
@@ -88,6 +89,7 @@ class GetBidsUseCaseTest {
                     amount = 50.0,
                     status = AuctionStatus.CANCELLED,
                     iAmWinning = null,
+                    boosted = false,
                 )
 
             `when`(bidRepository.getBidHistoryByUser(bidderId)).thenReturn(listOf(h1, h2))
@@ -97,8 +99,10 @@ class GetBidsUseCaseTest {
             assertEquals(2, result.size)
             assertEquals("Charizard", result[0].cardName)
             assertEquals(true, result[0].iAmWinning)
+            assertEquals(true, result[0].boosted)
             assertEquals(AuctionStatus.CANCELLED, result[1].status)
             assertNull(result[1].iAmWinning)
+            assertEquals(false, result[1].boosted)
             verify(bidRepository, times(1)).getBidHistoryByUser(bidderId)
         }
     }

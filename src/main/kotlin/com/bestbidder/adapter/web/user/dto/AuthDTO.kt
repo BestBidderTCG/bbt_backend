@@ -31,6 +31,7 @@ data class RegisterRequest(
 
 // Para Editar Perfil
 data class UpdateUserProfileRequest(
+    val username: String? = null,
     val description: String? = null,
     val avatarNum: Int? = null,
 )

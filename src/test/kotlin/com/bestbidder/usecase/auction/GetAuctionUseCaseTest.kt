@@ -72,6 +72,7 @@ class GetAuctionUseCaseTest {
         cardName: String = "Gengar",
         status: AuctionStatus = AuctionStatus.IN_PROGRESS,
         winnerUsername: String? = null,
+        boosted: Boolean = false,
     ) = AuctionSummary(
         id = UUID.randomUUID(),
         cardName = cardName,
@@ -82,11 +83,13 @@ class GetAuctionUseCaseTest {
         startedAt = 1_700_000_000_000,
         endsAt = 1_700_259_200_000,
         winnerUsername = winnerUsername,
+        boosted = boosted,
     )
 
     private fun buildSampleDetail(
         creator: AuctionCreator? = AuctionCreator(UUID.randomUUID(), "paula", 1),
         isFavorite: Boolean? = false,
+        boosted: Boolean = false,
     ) = AuctionDetail(
         id = UUID.randomUUID(),
         status = AuctionStatus.IN_PROGRESS,
@@ -104,6 +107,7 @@ class GetAuctionUseCaseTest {
         description = null,
         creator = creator,
         isFavorite = isFavorite,
+        boosted = boosted,
     )
 
     @Test
@@ -187,6 +191,23 @@ class GetAuctionUseCaseTest {
     }
 
     @Test
+    @DisplayName("Debe conservar el flag boosted de las subastas del usuario")
+    fun `should keep boosted flag in user auctions`() {
+        val userId = UUID.randomUUID()
+        val summaries =
+            listOf(
+                buildSampleUserSummary(cardName = "Gengar", boosted = true),
+                buildSampleUserSummary(cardName = "Charizard", boosted = false),
+            )
+        `when`(auctionRepository.getUserAuctions(userId)).thenReturn(summaries)
+
+        val result = useCase.getUserAuctions(userId)
+
+        assertEquals(true, result[0].boosted)
+        assertEquals(false, result[1].boosted)
+    }
+
+    @Test
     @DisplayName("Debe retornar lista vacía si el usuario no tiene subastas")
     fun `should return empty list when user has no auctions`() {
         val userId = UUID.randomUUID()
@@ -210,6 +231,19 @@ class GetAuctionUseCaseTest {
 
         assertEquals(detail, result)
         verify(auctionRepository, times(1)).getDetailById(auctionId, viewerId)
+    }
+
+    @Test
+    @DisplayName("Debe conservar el flag boosted del detalle")
+    fun `should keep boosted flag in auction detail`() {
+        val auctionId = UUID.randomUUID()
+        val viewerId = UUID.randomUUID()
+        `when`(auctionRepository.getDetailById(auctionId, viewerId))
+            .thenReturn(buildSampleDetail(boosted = true))
+
+        val result = useCase.getDetail(auctionId, viewerId)
+
+        assertEquals(true, result?.boosted)
     }
 
     @Test

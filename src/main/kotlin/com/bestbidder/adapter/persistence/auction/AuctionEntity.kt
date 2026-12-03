@@ -9,7 +9,6 @@ import jakarta.persistence.FetchType
 import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
-import jakarta.persistence.OneToOne
 import jakarta.persistence.Table
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -24,8 +23,10 @@ class AuctionEntity(
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creator_id", nullable = false)
     val creator: UserEntity,
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "card_id", nullable = false, unique = true)
+    // Una carta puede tener varias subastas a lo largo del tiempo (reventa, o relistar si nadie pujó);
+    // que solo haya una activa a la vez lo garantiza CreateAuctionUseCase.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "card_id", nullable = false)
     val card: CardEntity,
     @Column(nullable = true)
     val description: String? = null,

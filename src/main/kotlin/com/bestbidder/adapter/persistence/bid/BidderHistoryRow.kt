@@ -14,6 +14,7 @@ data class BidderHistoryRow(
     val startedAt: Instant,
     val endsAt: Instant,
     val iAmWinning: Boolean,
+    val boosted: Boolean,
 ) {
     fun toDomain(now: Instant): BidderHistory {
         val status =
@@ -30,6 +31,7 @@ data class BidderHistoryRow(
             amount = amount,
             status = status,
             iAmWinning = iAmWinning,
+            boosted = boosted,
         )
     }
 }

@@ -66,6 +66,7 @@ class UserController(
                 userId = principal.id,
                 description = req.description,
                 avatarNum = req.avatarNum,
+                username = req.username,
             )
         return UserResponse.fromDomain(updated)
     }

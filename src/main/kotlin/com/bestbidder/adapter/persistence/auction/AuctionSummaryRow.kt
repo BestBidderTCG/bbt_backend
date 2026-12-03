@@ -14,6 +14,7 @@ data class AuctionSummaryRow(
     val startedAt: Instant,
     val endsAt: Instant,
     val winnerUsername: String?,
+    val boosted: Boolean,
 ) {
     fun toSummary(now: Instant): AuctionSummary {
         val status =
@@ -33,6 +34,7 @@ data class AuctionSummaryRow(
             startedAt = startedAt.toEpochMilli(),
             endsAt = endsAt.toEpochMilli(),
             winnerUsername = if (status == AuctionStatus.FINISHED) winnerUsername else null,
+            boosted = boosted,
         )
     }
 }

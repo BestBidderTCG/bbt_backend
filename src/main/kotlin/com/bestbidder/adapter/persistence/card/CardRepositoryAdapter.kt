@@ -15,7 +15,8 @@ class CardRepositoryAdapter(
 
     override fun getAll(): List<Card> = jpaCardRepository.findAll().map { it.toDomain() }
 
-    override fun getByCreator(creatorId: UUID): List<Card> = jpaCardRepository.findByOwnerId(creatorId).map { it.toDomain() }
+    override fun getByCreator(creatorId: UUID): List<Card> =
+        jpaCardRepository.findByOwnerIdOrderByCreatedAtDesc(creatorId).map { it.toDomain() }
 
     override fun save(card: Card): Card {
         val ownerRef = jpaUserRepository.getReferenceById(card.ownerId)
